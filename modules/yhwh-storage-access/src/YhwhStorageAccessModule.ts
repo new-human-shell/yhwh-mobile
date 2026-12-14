@@ -1,6 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 
 export type FolderGrant = { uri: string; bookmark?: string };
+export type ImageEnvironment = Partial<Record<'IMAGE_PATH' | 'IMAGE_PATH_IS_RECURSIVE' | 'PREFIX' | 'PREFIXES', string>>;
 export type ListedEntry = {
   uri: string;
   name: string;
@@ -13,6 +14,8 @@ export type ListedEntry = {
 };
 
 type StorageAccessModule = {
+  imageEnvironment?(): Promise<ImageEnvironment>;
+  evaluateShellPath?(expression: string, cwd: string | null, home: string | null, environment: ImageEnvironment): Promise<string>;
   getHome?(): Promise<string | null>;
   requestHome?(): Promise<string | null>;
   createSharedChild?(parentUri: string, name: string, directory: boolean): string;

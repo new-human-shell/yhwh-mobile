@@ -4,7 +4,7 @@ import {
   Archive, ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Bookmark, CheckSquare, ChevronLeft,
   Clock, Code2, Copy, EllipsisVertical, ExternalLink, Eye, EyeOff, FilePenLine, Folder, FolderInput, FolderOpen,
   FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftOpen, Pencil, Pin, Plus, Shield,
-  Info, RefreshCw, Scissors, Search, Settings, Share2, Terminal, Trash2, Type, Upload, X,
+  Info, RefreshCw, Scissors, Search, Settings, Share2, Terminal, Trash2, TriangleAlert, Type, Upload, X,
 } from 'lucide-react-native';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
@@ -16,13 +16,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { archiveEntries } from './archive';
 import { FileList } from './browser';
 import { CreatedDocumentEntrance, DocumentPane, type Document } from './document';
+import { entryPath, lookupFolder, type ImageEnvironment } from './document-images';
 import { FileDrawer } from './file-drawer';
 import { FileProperties } from './file-properties';
 import { Gallery } from './gallery';
 import { PathBreadcrumbs } from './path-breadcrumbs';
 import {
-  appRoot, copyEntry, deleteEntry, deviceHome, entryRoot, importFiles, isAppEntry, isSandboxLocation, isSessionFolder,
-  isImage, isPdf, isRootEntry, isText, isWithin, listEntries, loadState, moveEntry, openDevicePath, openEntryIn,
+  appRoot, copyEntry, createFolder, deleteEntry, deviceHome, entryRoot, importFiles, isAppEntry, isSandboxLocation, isSessionFolder,
+  isImage, isMarkdown, isPdf, isRootEntry, isText, isWithin, listEntries, loadState, moveEntry, openDevicePath, openEntryIn,
   pickFolder, previewEntry, readText, remapEntry, renameEntry, requestDeviceHome, resolveEntry, resolveFolderPath, saveState, searchEntries,
   setRootAccess, sortEntries, supportsDevicePaths, supportsRootAccess, uriForSharing, writeText,
   type Entry, type Sort,
@@ -32,12 +33,15 @@ import { namelessRed, RenameField } from './rename-field';
 import { PasteBar, SelectionOverflow, SelectionToolbar } from './selection-toolbar';
 import { colors, IconButton, RowAction, Sheet, styles } from './ui';
 import { Welcome } from './welcome';
+import storageAccess from '../modules/yhwh-storage-access/src/YhwhStorageAccessModule';
 
 type Section = 'Browse' | 'Places' | 'Recent';
 type Preferences = {
   sort: Sort; ascending: boolean; grid: boolean; hidden: boolean;
   thumbnails: boolean; wrapNames: boolean;
   reading: boolean; inscriptions: boolean; fontSize: number; samuel: boolean;
+  markdownMode?: Document['mode'];
+  imageEnvironment?: ImageEnvironment;
 };
 type SavedState = {
   preferences: Preferences; bookmarks: Entry[]; recent: Entry[]; pins: Entry[];
@@ -55,7 +59,7 @@ type DirectoryTrail = { folder?: Entry; anchor?: Entry; back: Entry[]; forward: 
 type DirectoryCommand = DirectoryDirection | 'parent' | 'open' | 'home' | 'location';
 type DirectoryShortcutEvent = { command: DirectoryCommand; focusedEntryId?: string };
 type Menu =
-  | { type: 'browse' | 'new' | 'settings' | 'sort' | 'startup' | 'path' }
+  | { type: 'browse' | 'new' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
   | { type: 'ancestors'; entries: Entry[] }
   | { type: 'entry' | 'document' | 'photo'; entry: Entry }
   | { type: 'name' | 'properties'; entry: Entry }
@@ -70,6 +74,10 @@ const initial: SavedState = {
   bookmarks: [], recent: [], pins: [],
 };
 const noEntries: Entry[] = [];
+const markdownModes = ['live', 'read', 'source'] as const;
+const modeLabels = { live: 'Live Preview', read: 'Reading view', source: 'Source mode' };
+const modeIcons = { live: Pencil, read: BookOpen, source: Code2 };
+const imageVariables = ['IMAGE_PATH', 'IMAGE_PATH_IS_RECURSIVE', 'PREFIX', 'PREFIXES'] as const;
 const directoryShortcuts = requireOptionalNativeModule<{
   addListener(event: 'onCommand', callback: (event: DirectoryShortcutEvent) => void): { remove(): void };
   setEnabledCommands(commands: string[]): void;
@@ -130,6 +138,10 @@ export function FilesScreen() {
   const [name, setName] = useState('');
   const [path, setPath] = useState('');
   const [pathError, setPathError] = useState('');
+  const [systemImageEnvironment, setSystemImageEnvironment] = useState<ImageEnvironment>({});
+  const [imageDraft, setImageDraft] = useState<ImageEnvironment>({});
+  const [invalidPrefix, setInvalidPrefix] = useState<string>();
+  const needsPrefixRepair = invalidPrefix !== undefined;
   const [rootEnabled, setRootEnabled] = useState(false);
   const [moveFolders, setMoveFolders] = useState<Entry[]>([]);
   const [moveError, setMoveError] = useState('');
@@ -161,12 +173,42 @@ export function FilesScreen() {
   const startup = savedStartup && inScope(savedStartup, prefs.samuel) ? savedStartup : undefined;
   const directPaths = !prefs.samuel && supportsDevicePaths();
   const rootAccess = directPaths && supportsRootAccess();
+  const canUseShellPath = directPaths && !!storageAccess?.evaluateShellPath;
+  const markdownMode = prefs.markdownMode ?? 'live';
+  const imageEnvironment = useMemo(() => ({ ...systemImageEnvironment, ...prefs.imageEnvironment }),
+    [systemImageEnvironment, prefs.imageEnvironment]);
+  const imageCwd = folder ?? document?.entry.parent ?? home;
+  const imageGrants = useMemo(() => Platform.OS === 'ios' && !prefs.samuel
+    ? saved.bookmarks.filter(entry => entry.folder && inScope(entry, false))
+    : noEntries, [prefs.samuel, saved.bookmarks]);
+  const imageLocation = useMemo(() => ({
+    cwd: imageCwd, home, grants: imageGrants, directPaths, elevated: rootEnabled,
+  }), [imageCwd, home, imageGrants, directPaths, rootEnabled]);
   const term = query.trim();
   const browsing = initialized && !atWelcome && section === 'Browse' && (!document || searching);
   const currentListing = listing?.folder === folder && listing?.revision === revision ? listing : undefined;
   const currentResults = results?.folder === folder && results?.revision === revision && results.term === term ? results : undefined;
   const contentsResult = term ? currentResults : currentListing;
   const loading = browsing && !!folder && !contentsResult;
+
+  useEffect(() => {
+    let active = true;
+    void storageAccess?.imageEnvironment?.().then(environment => {
+      if (active) setSystemImageEnvironment(environment);
+    }).catch(error => console.warn('Could not read image paths', error));
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const prefix = imageEnvironment.PREFIX;
+    setInvalidPrefix(undefined);
+    if (prefix === '') setInvalidPrefix(prefix);
+    else if (prefix) void lookupFolder(prefix, imageLocation).then(found => {
+      if (active) setInvalidPrefix(found ? undefined : prefix);
+    });
+    return () => { active = false; };
+  }, [imageEnvironment.PREFIX, imageLocation, revision]);
 
   useEffect(() => {
     let alive = true;
@@ -528,11 +570,17 @@ export function FilesScreen() {
     setMenu({ type: 'path' });
   }
 
-  function openPath(value: string, fromForm = false) {
-    if (!value || operation.current) return;
+  async function evaluatePath(value: string) {
+    return storageAccess?.evaluateShellPath?.(value, entryPath(imageCwd) ?? null,
+      entryPath(home) ?? null, { IMAGE_PATH_IS_RECURSIVE: '1', ...imageEnvironment }) ?? value;
+  }
+
+  function openPath(input: string, fromForm = false, shell = false) {
+    if (!input || operation.current) return;
     void run(async () => {
       setPathError('');
       try {
+        const value = shell ? await evaluatePath(input) : input;
         const fromHome = value === '~' || value.startsWith('~/');
         const base = fromHome ? await getHome() : trailRef.current.folder ?? home;
         const entry = directPaths && value.startsWith('/') ? await openDevicePath(value, rootEnabled)
@@ -543,6 +591,27 @@ export function FilesScreen() {
         Keyboard.dismiss();
       } catch (error) {
         if (!fromForm) throw error;
+        setPathError(error instanceof Error ? error.message : String(error));
+      }
+    });
+  }
+
+  function setPrefix(input: string, shell = false, suggested = false) {
+    if (!input || operation.current) return;
+    void run(async () => {
+      setPathError('');
+      try {
+        const prefix = shell ? await evaluatePath(input) : input;
+        let target = await lookupFolder(prefix, imageLocation);
+        if (!target) {
+          if (suggested && home) target = await createFolder(home, '.global');
+          else throw new Error('Choose an accessible directory.');
+        }
+        const value = prefix === '~' || prefix.startsWith('~/') ? entryPath(target) ?? prefix : prefix;
+        setPreference({ imageEnvironment: { ...prefs.imageEnvironment, PREFIX: value } });
+        setMenu(undefined);
+        Keyboard.dismiss();
+      } catch (error) {
         setPathError(error instanceof Error ? error.message : String(error));
       }
     });
@@ -601,7 +670,7 @@ export function FilesScreen() {
       setDrawer(false);
       leaveSearch();
     } else {
-      const mode = prefs.reading ? 'read' : 'source';
+      const mode = isMarkdown(entry) ? markdownMode : prefs.reading ? 'read' : 'source';
       if (tabDocument && tabDocument.draft !== tabDocument.original) {
         confirmDiscard(tabDocument, () => void run(() => loadDocument(entry, mode), true));
       } else await loadDocument(entry, mode);
@@ -797,7 +866,7 @@ export function FilesScreen() {
       if (kind === 'file') {
         const instance = ++documentSequence.current;
         setDocuments(latest => ({
-          ...latest, Browse: { entry, instance, mode: 'source', original: '', draft: '', slide: true },
+          ...latest, Browse: { entry, instance, mode: markdownMode, original: '', draft: '', slide: true },
         }));
         setSaved(state => ({ ...state, recent: addLocation(state.recent, entry, 30) }));
       }
@@ -1032,8 +1101,10 @@ export function FilesScreen() {
     });
   }
 
+  const nextMode = document && (document.mode !== 'read' ? 'read' : isMarkdown(document.entry) ? 'live' : 'source');
   const editor = document && (
     <DocumentPane document={document} fontSize={prefs.fontSize} saving={busy}
+      imageEnvironment={imageEnvironment} imageLocation={imageLocation}
       onDraft={draft => updateDocument({ draft })} onSave={saveDocument} />
   );
   const deviceActions = !prefs.samuel && <>
@@ -1095,10 +1166,9 @@ export function FilesScreen() {
             {searching ? <IconButton icon={X} label="Close search" onPress={leaveSearch} /> :
               <>
                 <IconButton icon={House} label="Home directory" onPress={openHome} />
-                {document ?
-                  <IconButton icon={document.mode === 'source' ? BookOpen : Code2}
-                    label={document.mode === 'source' ? 'Reading view' : 'Source mode'}
-                    onPress={() => updateDocument({ mode: document.mode === 'source' ? 'read' : 'source' })} /> :
+                {nextMode ?
+                  <IconButton icon={modeIcons[nextMode]} label={'Switch to ' + modeLabels[nextMode]}
+                    onPress={() => updateDocument({ mode: nextMode })} /> :
                   !document && <IconButton icon={Search} label="Search files" onPress={openSearch} />}
                 <IconButton icon={EllipsisVertical} label={document ? 'File menu' : 'Browse menu'}
                   onPress={() => setMenu(document ? { type: 'document', entry: document.entry } : { type: 'browse' })} />
@@ -1214,6 +1284,8 @@ export function FilesScreen() {
       <Sheet open={!!menu} title={
         menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo' ? menu.entry.name :
           menu?.type === 'settings' ? 'Settings' : menu?.type === 'sort' ? 'Sort files' :
+            menu?.type === 'questions' ? 'Hey You! Click Me.' : menu?.type === 'prefix' ? 'Set PREFIX' :
+              menu?.type === 'image-paths' ? 'Image paths' :
             menu?.type === 'startup' ? 'Startup folder' : menu?.type === 'ancestors' ? 'Parent folders' :
             menu?.type === 'name' ? 'Rename' :
               menu?.type === 'properties' ? 'Properties' : menu?.type === 'archive' ? 'Compress to ZIP' :
@@ -1221,7 +1293,7 @@ export function FilesScreen() {
                   menu?.type === 'new' ? 'New' : menu?.type === 'path' ? 'Open path' : 'Browse'
       } onClose={() => setMenu(undefined)} onAfterClose={finishMenuDismissal}
         wrapTitle={prefs.wrapNames && (menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo')}
-        tall={menu?.type === 'settings' || menu?.type === 'destination' || menu?.type === 'entry'}>
+        tall={menu?.type === 'settings' || menu?.type === 'destination' || menu?.type === 'entry' || menu?.type === 'image-paths'}>
         {menu?.type === 'new' && <View style={styles.group}>
           <RowAction icon={FilePenLine} label="creat" onPress={() => makeNew('file', 'list')} />
           <RowAction icon={FolderPlus} label="mkdir" onPress={() => makeNew('folder', 'list')} />
@@ -1258,6 +1330,10 @@ export function FilesScreen() {
               style={[styles.button, (!path || busy) && styles.disabled]}>
               <Text style={styles.buttonText}>{busy ? 'Working…' : rootEnabled ? 'Open as root' : 'Open'}</Text>
             </Pressable>
+            {canUseShellPath && <Pressable disabled={!path || busy} accessibilityRole="button"
+              onPress={() => openPath(path, true, true)} style={[styles.button, (!path || busy) && styles.disabled]}>
+              <Text style={styles.buttonText}>Open shell path</Text>
+            </Pressable>}
           </View>
           {rootAction && <View style={styles.group}>{rootAction}</View>}
         </>}
@@ -1269,6 +1345,13 @@ export function FilesScreen() {
             onPress={() => { setPreference({ ascending: !prefs.ascending }); setMenu(undefined); }} />
         </View>}
         {menu?.type === 'settings' && <View style={styles.group}>
+          <RowAction icon={needsPrefixRepair ? TriangleAlert : Info} danger={needsPrefixRepair} label="Hey You! Click Me."
+            detail={needsPrefixRepair ? 'PREFIX needs attention' : undefined}
+            onPress={() => { setPathError(''); setMenu({ type: 'questions' }); }} />
+          <RowAction icon={Picture} label="Image paths" onPress={() => {
+            setImageDraft(prefs.imageEnvironment ?? {});
+            setMenu({ type: 'image-paths' });
+          }} />
           <RowAction icon={Shield} label="Samuel Mode"
             detail={prefs.samuel ? 'On · only the sandbox folder' : 'Off · use device storage'}
             onPress={toggleSamuel} />
@@ -1296,9 +1379,51 @@ export function FilesScreen() {
             onPress={() => setPreference({ hidden: !prefs.hidden })} />
           <RowAction icon={BookOpen} label="Open text files in" detail={prefs.reading ? 'Reading view' : 'Source mode'}
             onPress={() => setPreference({ reading: !prefs.reading })} />
+          <RowAction icon={modeIcons[markdownMode]} label="Open Markdown in" detail={modeLabels[markdownMode]}
+            onPress={() => setPreference({ markdownMode: markdownModes[(markdownModes.indexOf(markdownMode) + 1) % markdownModes.length] })} />
           <RowAction icon={Type} label="Editor text size" detail={prefs.fontSize + ' pt'}
             onPress={() => setPreference({ fontSize: prefs.fontSize >= 22 ? 14 : prefs.fontSize + 2 })} />
         </View>}
+        {menu?.type === 'questions' && (needsPrefixRepair ? <View style={styles.group}>
+          <Text style={styles.message}>The PREFIX environment variable tells me the main directory where I should look
+            for stuff on your system. You have it set to {invalidPrefix || '(empty)'} but it isn't a directory I can open.
+            Can I set PREFIX to something else? I'd suggest ~/.global unless you have a different opinion.</Text>
+          {!!pathError && <Text style={screen.pathError}>{pathError}</Text>}
+          <RowAction icon={House} label="Set it to ~/.global" onPress={() => setPrefix('~/.global', false, true)} />
+          <RowAction icon={FolderOpen} label="Set it to somewhere else" onPress={() => {
+            setPath(invalidPrefix); setPathError(''); setMenu({ type: 'prefix' });
+          }} />
+          <RowAction icon={X} label="Do nothing" onPress={() => setMenu(undefined)} />
+        </View> : <Text style={styles.message}>No questions right now.</Text>)}
+        {menu?.type === 'prefix' && <View style={screen.form}>
+          <TextInput accessibilityLabel="PREFIX directory" value={path} onChangeText={setPath}
+            autoCapitalize="none" autoCorrect={false} spellCheck={false} style={screen.nameInput}
+            onSubmitEditing={() => setPrefix(path)} />
+          {!!pathError && <Text accessibilityLiveRegion="polite" style={screen.pathError}>{pathError}</Text>}
+          <Pressable disabled={!path || busy} accessibilityRole="button" onPress={() => setPrefix(path)}
+            style={[styles.button, (!path || busy) && styles.disabled]}>
+            <Text style={styles.buttonText}>Set PREFIX</Text>
+          </Pressable>
+          {canUseShellPath && <Pressable disabled={!path || busy} accessibilityRole="button"
+            onPress={() => setPrefix(path, true)} style={[styles.button, (!path || busy) && styles.disabled]}>
+            <Text style={styles.buttonText}>Set PREFIX from shell path</Text>
+          </Pressable>}
+        </View>}
+        {menu?.type === 'image-paths' && <>
+          {imageVariables.map(variable => <View key={variable} style={screen.form}>
+            <Text style={styles.label}>{variable}</Text>
+            <TextInput accessibilityLabel={variable} autoCapitalize="none" autoCorrect={false} spellCheck={false}
+              value={imageDraft[variable] ?? systemImageEnvironment[variable] ?? (variable === 'IMAGE_PATH_IS_RECURSIVE' ? '1' : '')}
+              onChangeText={value => setImageDraft(current => ({ ...current, [variable]: value }))}
+              style={screen.nameInput} />
+          </View>)}
+          <RowAction icon={CheckSquare} label="Save image paths" onPress={() => {
+            setPreference({ imageEnvironment: imageDraft }); setMenu(undefined); Keyboard.dismiss();
+          }} />
+          <RowAction icon={RefreshCw} label="Use environment defaults" onPress={() => {
+            setPreference({ imageEnvironment: undefined }); setMenu(undefined); Keyboard.dismiss();
+          }} />
+        </>}
         {menu?.type === 'ancestors' && <View style={styles.group}>
           {menu.entries.map(entry => <RowAction key={entry.id} icon={Folder} label={entry.name}
             onPress={() => { setMenu(undefined); goTo(entry); }} />)}
@@ -1334,6 +1459,8 @@ export function FilesScreen() {
           return <>
             {menu.type === 'document' && document && <View style={styles.group}>
               <RowAction icon={X} label="Close file" onPress={() => closeMenuThen(closeDocument)} />
+              {isMarkdown(document.entry) && <RowAction icon={Pencil} label="Live Preview"
+                onPress={() => { updateDocument({ mode: 'live' }); setMenu(undefined); }} />}
               <RowAction icon={BookOpen} label="Reading view" onPress={() => { updateDocument({ mode: 'read' }); setMenu(undefined); }} />
               <RowAction icon={Code2} label="Source mode" onPress={() => { updateDocument({ mode: 'source' }); setMenu(undefined); }} />
               <RowAction icon={Pin} label={document.pinned ? 'Unpin file' : 'Pin file'}

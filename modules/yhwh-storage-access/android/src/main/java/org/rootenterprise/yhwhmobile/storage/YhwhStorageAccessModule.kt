@@ -22,7 +22,9 @@ import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -31,6 +33,7 @@ import java.io.OutputStream
 
 private const val storageSettingsRequestCode = 9256
 private const val thumbnailPixels = 192
+private val imageVariables = listOf("IMAGE_PATH", "IMAGE_PATH_IS_RECURSIVE", "PREFIX", "PREFIXES")
 
 class YhwhSharedFileProvider : FileProvider()
 
@@ -38,8 +41,49 @@ class YhwhStorageAccessModule : Module() {
   private var pendingRequest: Promise? = null
   private val root = RootFilesystem()
 
+  // Only the explicit, user-submitted Shell path action calls this, under the
+  // app's regular UID. Browsing as root never grants root to this process.
+  private suspend fun evaluateShellPath(expression: String, cwd: String?, home: String?, environment: Map<String, String>): String {
+    val context = appContext.applicationContext
+    val output = File.createTempFile("shell-path-", ".out", context.cacheDir)
+    try {
+      val script = "exec >\"\$1\" 2>/dev/null || exit 2\n" +
+        "set -- $expression\n[ \"\$#\" -eq 1 ] && [ -n \"\$1\" ] || exit 2\nprintf '%s\\000' \"\$1\"\n"
+      val builder = ProcessBuilder("/system/bin/sh", "-c", script, "yhwh", output.absolutePath)
+        .directory(cwd?.let(::File)?.takeIf { it.isDirectory && it.canExecute() } ?: context.filesDir)
+      builder.environment()["HOME"] = home ?: context.filesDir.absolutePath
+      for (name in imageVariables) environment[name]?.let { builder.environment()[name] = it }
+      val process = builder.start()
+      val status = try {
+        process.outputStream.close()
+        withTimeoutOrNull(10_000) { runInterruptible { process.waitFor() } }
+          ?: throw IOException("The shell did not return a path within 10 seconds.")
+      } finally {
+        process.destroy()
+      }
+      if (status != 0 || output.length() !in 2L..4097L) {
+        throw IOException("The shell expression must produce one path.")
+      }
+      val result = output.readText()
+      if (!result.endsWith('\u0000') || result.indexOf('\u0000') != result.lastIndex) {
+        throw IOException("The shell expression must produce one path.")
+      }
+      return result.dropLast(1)
+    } finally {
+      output.delete()
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("YhwhStorageAccess")
+
+    AsyncFunction("imageEnvironment") {
+      imageVariables.mapNotNull { name -> System.getenv(name)?.let { name to it } }.toMap()
+    }
+
+    AsyncFunction("evaluateShellPath") Coroutine { expression: String, cwd: String?, home: String?, environment: Map<String, String> ->
+      withContext(Dispatchers.IO) { evaluateShellPath(expression, cwd, home, environment) }
+    }
 
     AsyncFunction("getHome") {
       sharedStorageHome()

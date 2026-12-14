@@ -14,6 +14,11 @@ public final class YhwhStorageAccessModule: Module {
   public func definition() -> ModuleDefinition {
     Name("YhwhStorageAccess")
 
+    AsyncFunction("imageEnvironment") {
+      let names: Set<String> = ["IMAGE_PATH", "IMAGE_PATH_IS_RECURSIVE", "PREFIX", "PREFIXES"]
+      return ProcessInfo.processInfo.environment.filter { names.contains($0.key) }
+    }
+
     AsyncFunction("listFolder") { (folder: URL) throws -> [[String: Any]]? in
       guard folder.isFileURL else { return nil }
       let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]

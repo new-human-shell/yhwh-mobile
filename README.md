@@ -4,7 +4,11 @@ YHWH is a local file manager and text editor for Android and iOS. On the welcome
 
 In Browse, the **一 十 .. ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder and can be changed with **Set @** in the folder menu. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected folder, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
 
-The top-left button opens a file tree for the current location. **creat** opens a new Markdown file with its title selected. **mkdir** selects the new folder name in the list or drawer where you created it. Both use **Nameless**, then **Nameless 1**, and so on as needed. Tap the body to start writing, or tap a Nameless title later to rename it. Use the file menu to switch between reading and source mode, pin a file, or manage it.
+The top-left button opens a file tree for the current location. **creat** opens a new Markdown file with its title selected. **mkdir** selects the new folder name in the list or drawer where you created it. Both use **Nameless**, then **Nameless 1**, and so on as needed. Tap the body to start writing, or tap a Nameless title later to rename it. Use the file menu to switch views, pin a file, or manage it.
+
+Markdown opens in **Live Preview**. Tap a heading, paragraph, or other block to edit its Markdown in place. The top-right view button switches between Live Preview and **Reading view**. Choose **Source mode** in the file menu for whole-file editing and selections. **Save** writes the draft in either editing mode.
+
+Images such as `![[include/photo.jpg]]` display centered. Configure search directories in **Settings → Image paths** using `IMAGE_PATH`, `PREFIX`, and `PREFIXES`. Leave `IMAGE_PATH_IS_RECURSIVE` empty to limit `IMAGE_PATH` searches to the listed directories. **Hey You! Click Me.** in Settings offers to repair a `PREFIX` the app cannot open.
 
 The top bar shows the current folder path. Tap a folder name to jump there, or tap **…** to see earlier folders when the path runs out of room. File names wrap and images and videos show thumbnails by default. You can change both in Settings.
 
@@ -15,6 +19,8 @@ Touch and hold a file or folder to select it. The bottom bar offers **Copy**, **
 ## Storage
 
 On Android, open **cd → Filesystem /** to browse from the filesystem root, or **cd → Open path** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. Enable **All files access** in Android settings to use primary shared storage as home. **Choose from Android Files** opens the system picker for document provider folders.
+
+Choose **Open shell path** to give Android's system shell an expression such as `"$PWD/Download"` or `"$(pwd)/Download"`. The shell runs with YHWH's normal app permissions.
 
 On a rooted Android device, tap **Enable root access** in **Open path** or **Settings** and approve YHWH in your superuser manager. **Filesystem /** and **Open path** then use your root session for browsing and file operations. Turn it off in Settings or the path dialog. Enable it again after restarting the app.
 

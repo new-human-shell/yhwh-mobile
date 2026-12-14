@@ -39,6 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+/modules/*/android/build/
 
 # Temporary EAS simulator connection details and local screenshots.
 .env.eas-simulator
