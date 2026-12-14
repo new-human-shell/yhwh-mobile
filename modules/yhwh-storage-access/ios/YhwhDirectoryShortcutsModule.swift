@@ -54,7 +54,7 @@ private final class DirectoryShortcutViewController: ExpoRootViewController {
       (UIKeyCommand.inputLeftArrow, .alternate, "back", "Back"),
       (UIKeyCommand.inputRightArrow, .alternate, "forward", "Forward"),
       (UIKeyCommand.inputUpArrow, .alternate, "parent", "Parent Directory"),
-      (UIKeyCommand.inputDownArrow, .alternate, "open", "Open Folder"),
+      (UIKeyCommand.inputDownArrow, .alternate, "open", "Open Selected Item"),
       (UIKeyCommand.inputHome, .alternate, "home", "Home Directory"),
       ("l", .control, "location", "Open Location")
     ]

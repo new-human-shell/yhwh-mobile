@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-thumbnail';
 import type { Entry } from './files';
-import { isImage, isText, isVideo } from './files';
+import { hasTextMime, isImage, isVideo } from './files';
 import { RenameField, type InlineRename } from './rename-field';
 import { colors, IconButton, styles } from './ui';
 
@@ -14,7 +14,7 @@ function fileIcon(entry: Entry) {
   if (entry.mime.startsWith('audio/')) return FileMusic;
   if (/\.(zip|gz|tar|7z|rar)$/i.test(entry.name)) return Archive;
   if (/\.(json|html|js|ts|css|xml)$/i.test(entry.name)) return FileCode;
-  return isText(entry) ? FileText : File;
+  return hasTextMime(entry) ? FileText : File;
 }
 
 function sizeLabel(size: number | null) {

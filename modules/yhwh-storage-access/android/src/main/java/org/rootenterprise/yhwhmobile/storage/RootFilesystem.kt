@@ -10,6 +10,7 @@ import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 
 internal const val rootScheme = "yhwh-root"
+internal const val maxEditorBytes = 2 * 1024 * 1024
 
 internal class RootFilesystem {
   private enum class Su { COMMAND, AOSP }
@@ -115,21 +116,15 @@ internal class RootFilesystem {
     return stat(to)
   }
 
-  fun readText(uri: Uri, maxBytes: Int): String {
-    require(maxBytes in 1..maxEditorBytes) { "Invalid editor size limit." }
-    val bytes = run("""
-      $requireRegular
-      regular "$1" || exit
-      exec /system/bin/toybox head -c "$2" -- "$1"
-    """.trimIndent(), absolutePath(uri, rootScheme), (maxBytes + 1).toString()) {
-      it.inputStream.readBytes()
-    }
-    if (bytes.size > maxBytes) throw IOException("This file exceeds the 2 MB editor limit.")
-    return bytes.toString(Charsets.UTF_8)
+  fun readPrefix(uri: Uri, maxBytes: Int): ByteArray = run("""
+    $requireRegular
+    regular "$1" || exit
+    exec /system/bin/toybox head -c "$2" -- "$1"
+  """.trimIndent(), absolutePath(uri, rootScheme), maxBytes.toString()) {
+    it.inputStream.readBytes()
   }
 
-  fun writeText(uri: Uri, text: String) {
-    val bytes = text.toByteArray(Charsets.UTF_8)
+  fun writeEditorBytes(uri: Uri, bytes: ByteArray) {
     if (bytes.size > maxEditorBytes) throw IOException("This file exceeds the 2 MB editor limit.")
     write(uri) { it.write(bytes) }
   }
@@ -241,7 +236,6 @@ internal class RootFilesystem {
   }
 
   companion object {
-    private const val maxEditorBytes = 2 * 1024 * 1024
     private const val transferTimeout = 300L
     private val watchdogs = Executors.newSingleThreadScheduledExecutor { task ->
       Thread(task, "yhwh-root-watchdog").apply { isDaemon = true }

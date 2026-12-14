@@ -6,6 +6,7 @@ import Animated, { Easing, ReduceMotion, SlideInRight } from 'react-native-reani
 import { documentImageResolver, prepareDocumentImage, type ImageEnvironment, type ImageLocation } from './document-images';
 import { isMarkdown, type Entry } from './files';
 import { markdownBlocks, type MarkdownBlock, type MarkdownToken } from './markdown-document';
+import type { TextEncoding } from './text-file';
 import { colors, styles } from './ui';
 
 export type Document = {
@@ -14,6 +15,7 @@ export type Document = {
   mode: 'live' | 'read' | 'source';
   original: string;
   draft: string;
+  encoding?: TextEncoding;
   pinned?: boolean;
   parked?: boolean;
   slide?: boolean;

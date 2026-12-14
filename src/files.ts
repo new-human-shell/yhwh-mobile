@@ -3,6 +3,7 @@ import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import { PermissionsAndroid, Platform } from 'react-native';
 import storageAccess, { type FolderGrant, type ListedEntry } from '../modules/yhwh-storage-access/src/YhwhStorageAccessModule';
+import { decodeTextFile, encodeTextFile, isPdfBytes, type TextEncoding } from './text-file';
 
 export type Entry = {
   id: string;
@@ -62,7 +63,6 @@ const videoTypes = new Map(Object.entries({
 }));
 const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const markdownName = /\.(?:md|markdown|mdown)$/i;
-const textName = /(?:^\.(?:env|gitignore|gitattributes|editorconfig)$|^(?:readme|license|copying|authors|makefile|dockerfile)$|\.(?:txt|md|markdown|mdown|json|jsonc|yaml|yml|toml|ini|cfg|conf|log|csv|tsv|xml|html?|css|js|jsx|ts|tsx|mjs|cjs|py|sh|bash|zsh|fish|rb|rs|go|java|kt|swift|c|h|cpp|hpp|sql|rtf|tex|nix|diff|patch|org|rst|srt)$)/i;
 
 function contentId(uri: string): string | null {
   const match = /^content:\/\/([^/]+)\/(?:tree\/([^/]+)(?:\/document\/([^/]+))?|document\/([^/]+))\/?$/.exec(uri);
@@ -94,7 +94,6 @@ function mimeFor(name: string): string {
   if (/\.json$/i.test(name)) return 'application/json';
   if (/\.csv$/i.test(name)) return 'text/csv';
   if (/\.html?$/i.test(name)) return 'text/html';
-  if (textName.test(name)) return 'text/plain';
   return binaryMime;
 }
 
@@ -472,11 +471,11 @@ export function isMarkdown(entry: Entry): boolean {
   return !entry.folder && (entry.mime === 'text/markdown' || markdownName.test(entry.name));
 }
 
-export function isText(entry: Entry): boolean {
-  return !entry.folder && (entry.mime.startsWith('text/') || textName.test(entry.name));
+export function hasTextMime(entry: Entry): boolean {
+  return !entry.folder && entry.mime.startsWith('text/');
 }
 
-export function isPdf(entry: Entry): boolean {
+function isPdf(entry: Entry): boolean {
   return !entry.folder && (entry.mime.toLowerCase() === pdfMime || /\.pdf$/i.test(entry.name));
 }
 
@@ -494,23 +493,45 @@ function requireReadableFile(entry: Entry): void {
   if (entry.folder || entry.regular === false) throw new Error(`${entry.name} is not a regular file.`);
 }
 
-export async function readText(entry: Entry): Promise<string> {
-  requireReadableFile(entry);
-  const target = isRootEntry(entry) ? undefined : file(entry);
-  if ((target?.size ?? entry.size ?? 0) > maxTextBytes) {
-    throw new Error('This file is larger than the 2 MB editor limit. Open it in another app.');
+async function readPrefix(entry: Entry, target: File | undefined, limit: number): Promise<Uint8Array<ArrayBuffer>> {
+  if (storageAccess?.readFilePrefix) return storageAccess.readFilePrefix(entry.uri, limit);
+  if (!target) throw new Error('Rebuild YHWH to read files through root access.');
+  const input = target.open(FileMode.ReadOnly);
+  try {
+    return await input.readBytes(limit);
+  } finally {
+    input.close();
   }
-  const text = target ? await target.text() : await storageAccess!.readRootText!(entry.uri, maxTextBytes);
-  if (text.includes('\u0000')) throw new Error('This file contains binary data.');
-  return text;
 }
 
-export async function writeText(entry: Entry, text: string): Promise<void> {
+export async function readForOpen(entry: Entry): Promise<
+  { text: NonNullable<ReturnType<typeof decodeTextFile>> } | { mime?: string }
+> {
   requireReadableFile(entry);
-  const bytes = new TextEncoder().encode(text);
+  const target = isRootEntry(entry) ? undefined : file(entry);
+  const size = target?.size ?? entry.size ?? 0;
+  const bytes = await readPrefix(entry, target, size > maxTextBytes ? 1024 : maxTextBytes + 1);
+  if (isPdfBytes(bytes)) return { mime: pdfMime };
+  const text = size > maxTextBytes || bytes.length > maxTextBytes ? null : decodeTextFile(bytes);
+  return text ? { text } : {};
+}
+
+export async function writeText(entry: Entry, text: string, encoding?: TextEncoding, original?: string): Promise<void> {
+  requireReadableFile(entry);
+  const bytes = encodeTextFile(text, encoding);
   if (bytes.length > maxTextBytes) throw new Error('This file exceeds the 2 MB editor limit.');
-  if (isRootEntry(entry)) return storageAccess!.writeRootText!(entry.uri, text);
-  const target = file(entry);
+  const target = isRootEntry(entry) ? undefined : file(entry);
+  if (original !== undefined) {
+    const baseline = encodeTextFile(original, encoding);
+    const current = await readPrefix(entry, target, baseline.length + 1);
+    if (current.length !== baseline.length || current.some((byte, index) => byte !== baseline[index])) {
+      throw new Error(`${entry.name} changed on disk. Reopen the file to review the current contents.`);
+    }
+  }
+  if (!target) {
+    if (!storageAccess?.writeRootBytes) throw new Error('Rebuild YHWH to write files through root access.');
+    return storageAccess.writeRootBytes(entry.uri, bytes);
+  }
   if (!target.exists) throw new Error(`${entry.name} is no longer available.`);
   if (!entry.uri.startsWith('content://')) {
     await target.write(bytes);
@@ -725,10 +746,9 @@ function openingMime(entry: Entry): string {
   return entry.mime && entry.mime !== binaryMime ? entry.mime : mimeFor(entry.name);
 }
 
-async function launchAndroidViewer(entry: Entry, chooser: boolean): Promise<boolean> {
+async function launchAndroidViewer(entry: Entry, mime: string, chooser: boolean): Promise<boolean> {
   if (Platform.OS !== 'android' || !storageAccess?.openFile) return false;
   requireReadableFile(entry);
-  const mime = openingMime(entry);
   let uri: string;
   if (isRootEntry(entry)) {
     uri = new File(await uriForSharing(entry)).contentUri;
@@ -750,20 +770,24 @@ async function launchAndroidViewer(entry: Entry, chooser: boolean): Promise<bool
   return true;
 }
 
-export async function previewEntry(entry: Entry): Promise<void> {
-  if (await launchAndroidViewer(entry, false)) return;
-  const target = file(entry);
-  const mimeType = openingMime(entry);
+export async function openDefaultApp(entry: Entry, detectedMime?: string): Promise<void> {
+  requireReadableFile(entry);
+  const mimeType = detectedMime ?? openingMime(entry);
+  if (await launchAndroidViewer(entry, mimeType, false)) return;
+  const uri = await uriForSharing(entry);
+  if (Platform.OS === 'ios' && await storageAccess?.openIn?.(uri, mimeType)) return;
+  const target = new File(uri);
   if (!await target.canPreview({ mimeType })) {
-    throw new Error(`The system cannot preview ${entry.name}. Try Open in.`);
+    throw new Error(`No installed app can open ${entry.name}.`);
   }
   await target.preview({ title: entry.name, mimeType });
 }
 
 export async function openEntryIn(entry: Entry): Promise<void> {
-  if (await launchAndroidViewer(entry, true)) return;
-  const uri = await uriForSharing(entry);
+  requireReadableFile(entry);
   const mime = openingMime(entry);
+  if (await launchAndroidViewer(entry, mime, true)) return;
+  const uri = await uriForSharing(entry);
   if (Platform.OS === 'ios' && await storageAccess?.openIn?.(uri, mime)) return;
   await shareAsync(uri, { mimeType: mime, dialogTitle: 'Open in' });
 }

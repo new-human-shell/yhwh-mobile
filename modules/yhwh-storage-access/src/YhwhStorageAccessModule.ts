@@ -27,8 +27,8 @@ type StorageAccessModule = {
   requestRoot?(): Promise<string>;
   releaseRoot?(): Promise<void>;
   createPathChild?(parentUri: string, name: string, directory: boolean): Promise<ListedEntry>;
-  readRootText?(uri: string, maxBytes: number): Promise<string>;
-  writeRootText?(uri: string, text: string): Promise<void>;
+  readFilePrefix?(uri: string, maxBytes: number): Promise<Uint8Array<ArrayBuffer>>;
+  writeRootBytes?(uri: string, data: Uint8Array): Promise<void>;
   deletePath?(uri: string): Promise<void>;
   movePath?(uri: string, parentUri: string, name: string): Promise<ListedEntry>;
   copyPathContents?(sourceUri: string, targetUri: string): Promise<void>;

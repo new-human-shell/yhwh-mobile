@@ -131,12 +131,26 @@ class YhwhStorageAccessModule : Module() {
       }
     }
 
-    AsyncFunction("readRootText") Coroutine { pathUri: String, maxBytes: Int ->
-      withContext(Dispatchers.IO) { root.readText(Uri.parse(pathUri), maxBytes) }
+    AsyncFunction("readFilePrefix") Coroutine { pathUri: String, maxBytes: Int ->
+      withContext(Dispatchers.IO) {
+        require(maxBytes in 1..(maxEditorBytes + 1)) { "Invalid editor size limit." }
+        val uri = Uri.parse(pathUri)
+        if (uri.scheme == rootScheme) root.readPrefix(uri, maxBytes)
+        else inputStream(uri).use { input ->
+          val buffer = ByteArray(maxBytes)
+          var size = 0
+          while (size < maxBytes) {
+            val count = input.read(buffer, size, maxBytes - size)
+            if (count == -1) break
+            size += count
+          }
+          if (size == maxBytes) buffer else buffer.copyOf(size)
+        }
+      }
     }
 
-    AsyncFunction("writeRootText") Coroutine { pathUri: String, text: String ->
-      withContext(Dispatchers.IO) { root.writeText(Uri.parse(pathUri), text) }
+    AsyncFunction("writeRootBytes") Coroutine { pathUri: String, bytes: ByteArray ->
+      withContext(Dispatchers.IO) { root.writeEditorBytes(Uri.parse(pathUri), bytes) }
     }
 
     AsyncFunction("deletePath") Coroutine { pathUri: String ->

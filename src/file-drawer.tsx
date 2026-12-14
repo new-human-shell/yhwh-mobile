@@ -27,7 +27,7 @@ export function FileDrawer({
   thumbnails: boolean;
   wrapNames: boolean;
   rename?: InlineRename;
-  onOpenFile: (entry: Entry, siblings?: Entry[]) => void;
+  onOpenFile: (entry: Entry) => void;
   onNewFile: (folder?: Entry) => void;
   onNewFolder: (folder?: Entry) => void;
   onSettings: () => void;
@@ -175,7 +175,7 @@ export function FileDrawer({
               accessibilityState={{ expanded: entry.folder ? isExpanded : undefined, selected: selectedRow }}
               onPress={() => {
                 if (!entry.folder) {
-                  onOpenFile(entry, entry.parent ? branches.get(entry.parent.id)?.children : undefined);
+                  onOpenFile(entry);
                   return;
                 }
                 if (isExpanded && branches.get(entry.id)?.error) {

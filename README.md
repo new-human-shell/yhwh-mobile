@@ -2,7 +2,7 @@
 
 YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. In a folder, the bottom bar offers **~**, **cd**, **history**, **creat**, and **mkdir**. The house icon goes to the device home from any screen. Choose a startup folder in Settings or from a folder's menu to open it directly on launch.
 
-In Browse, the **一 十 .. ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder and can be changed with **Set @** in the folder menu. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected folder, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
+In Browse, the **一 十 .. ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder and can be changed with **Set @** in the folder menu. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected item, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
 
 The top-left button opens a file tree for the current location. **creat** opens a new Markdown file with its title selected. **mkdir** selects the new folder name in the list or drawer where you created it. Both use **Nameless**, then **Nameless 1**, and so on as needed. Tap the body to start writing, or tap a Nameless title later to rename it. Use the file menu to switch views, pin a file, or manage it.
 
@@ -12,7 +12,9 @@ Images such as `![[include/photo.jpg]]` display centered. Configure search direc
 
 The top bar shows the current folder path. Tap a folder name to jump there, or tap **…** to see earlier folders when the path runs out of room. File names wrap and images and videos show thumbnails by default. You can change both in Settings.
 
-Tap a PDF or another document type to open it in the system viewer. **Open in** in the file menu lets you choose an app. Tap a picture to open the gallery, then swipe or use the thumbnail strip to see other pictures in its folder.
+Tap a text file to edit it in **Source mode**. YHWH reads the contents, so extensionless files such as `Makefile` and scripts or TeX with unfamiliar names open the same way. The editor handles files up to 2 MiB and preserves UTF-8, UTF-16, and UTF-32 encodings it recognizes from the byte-order mark or byte pattern. If the file changed on disk, YHWH keeps the draft open for review.
+
+Other files open through Android's app association or the iOS **Open In** menu, with Quick Look when iOS has no associated app. Use **Open in** in the file menu to choose an app, or **View in gallery** to browse nearby images.
 
 Touch and hold a file or folder to select it. The bottom bar offers **Copy**, **Cut**, **Delete**, **Rename**, and **More**. After Copy or Cut, browse to the destination and use the paste bar. **More** includes file properties, bookmarks, and ZIP compression.
 

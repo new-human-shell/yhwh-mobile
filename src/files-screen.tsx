@@ -23,14 +23,15 @@ import { Gallery } from './gallery';
 import { PathBreadcrumbs } from './path-breadcrumbs';
 import {
   appRoot, copyEntry, createFolder, deleteEntry, deviceHome, entryRoot, importFiles, isAppEntry, isSandboxLocation, isSessionFolder,
-  isImage, isMarkdown, isPdf, isRootEntry, isText, isWithin, listEntries, loadState, moveEntry, openDevicePath, openEntryIn,
-  pickFolder, previewEntry, readText, remapEntry, renameEntry, requestDeviceHome, resolveEntry, resolveFolderPath, saveState, searchEntries,
+  isImage, isMarkdown, isRootEntry, isWithin, listEntries, loadState, moveEntry, openDefaultApp, openDevicePath, openEntryIn,
+  pickFolder, readForOpen, remapEntry, renameEntry, requestDeviceHome, resolveEntry, resolveFolderPath, saveState, searchEntries,
   setRootAccess, sortEntries, supportsDevicePaths, supportsRootAccess, uriForSharing, writeText,
   type Entry, type Sort,
 } from './files';
 import { quickCreate } from './quick-create';
 import { namelessRed, RenameField } from './rename-field';
 import { PasteBar, SelectionOverflow, SelectionToolbar } from './selection-toolbar';
+import type { DecodedText } from './text-file';
 import { colors, IconButton, RowAction, Sheet, styles } from './ui';
 import { Welcome } from './welcome';
 import storageAccess from '../modules/yhwh-storage-access/src/YhwhStorageAccessModule';
@@ -39,7 +40,8 @@ type Section = 'Browse' | 'Places' | 'Recent';
 type Preferences = {
   sort: Sort; ascending: boolean; grid: boolean; hidden: boolean;
   thumbnails: boolean; wrapNames: boolean;
-  reading: boolean; inscriptions: boolean; fontSize: number; samuel: boolean;
+  inscriptions: boolean; fontSize: number; samuel: boolean;
+  textMode?: 'read' | 'source';
   markdownMode?: Document['mode'];
   imageEnvironment?: ImageEnvironment;
 };
@@ -69,7 +71,7 @@ type Menu =
 const initial: SavedState = {
   preferences: {
     sort: 'name', ascending: true, grid: false, hidden: false, thumbnails: true, wrapNames: true,
-    reading: true, inscriptions: true, fontSize: 16, samuel: false,
+    inscriptions: true, fontSize: 16, samuel: false,
   },
   bookmarks: [], recent: [], pins: [],
 };
@@ -495,8 +497,12 @@ export function FilesScreen() {
       const target = preferred && inScope(preferred, samuel)
         ? await resolveEntry(preferred).catch(() => undefined)
         : undefined;
-      const unsaved = Object.values(documents).filter(doc => doc && doc.draft !== doc.original);
-      for (const doc of unsaved) await writeText(doc.entry.id === rename?.entry.id && renamed ? renamed : doc.entry, doc.draft);
+      for (const { label } of tabs) {
+        const doc = documents[label];
+        if (doc && doc.draft !== doc.original) {
+          await writeDocument(label, doc, doc.entry.id === rename?.entry.id && renamed ? renamed : doc.entry);
+        }
+      }
       if (samuel && supportsRootAccess()) {
         await setRootAccess(false);
         setRootEnabled(false);
@@ -628,10 +634,10 @@ export function FilesScreen() {
     setSaved(previous => ({ ...previous, recent: addLocation(previous.recent, entry, 30) }));
   }
 
-  async function loadDocument(entry: Entry, mode: Document['mode'], tab = section) {
-    const original = await readText(entry);
+  function loadDocument(entry: Entry, mode: Document['mode'], text: DecodedText, tab = section) {
+    const { content: original, encoding } = text;
     const instance = ++documentSequence.current;
-    setDocuments(previous => ({ ...previous, [tab]: { entry, original, draft: original, mode, instance } }));
+    setDocuments(previous => ({ ...previous, [tab]: { entry, original, draft: original, encoding, mode, instance } }));
     rememberOpened(entry);
     if (tab === 'Browse') setAtWelcome(false);
     leaveSearch();
@@ -649,37 +655,31 @@ export function FilesScreen() {
     rememberOpened(entry);
   }
 
-  async function openSystem(entry: Entry, choose = false) {
-    await (choose ? openEntryIn(entry) : previewEntry(entry));
-    rememberOpened(entry);
-  }
-
-  async function openResolvedEntry(entry: Entry, siblings?: Entry[]) {
+  async function openResolvedEntry(entry: Entry) {
     if (entry.folder) {
       goTo(entry);
-    } else if (isPdf(entry)) {
-      await openSystem(entry);
-    } else if (isImage(entry)) {
-      const nearby = siblings ?? (entry.parent?.uri === folder?.uri ? currentListing?.items : undefined);
-      await showGallery(entry, nearby);
-    } else if (!isText(entry)) {
-      await openSystem(entry);
     } else if (tabDocument?.entry.id === entry.id) {
       if (section === 'Browse') setAtWelcome(false);
       updateDocument({ parked: false });
       setDrawer(false);
       leaveSearch();
     } else {
-      const mode = isMarkdown(entry) ? markdownMode : prefs.reading ? 'read' : 'source';
-      if (tabDocument && tabDocument.draft !== tabDocument.original) {
-        confirmDiscard(tabDocument, () => void run(() => loadDocument(entry, mode), true));
-      } else await loadDocument(entry, mode);
+      const target = await readForOpen(entry);
+      if (!('text' in target)) {
+        await openDefaultApp(entry, target.mime);
+        rememberOpened(entry);
+        return;
+      }
+      const mode = isMarkdown(entry) ? markdownMode : prefs.textMode ?? 'source';
+      const load = () => loadDocument(entry, mode, target.text);
+      if (tabDocument) confirmDiscard(tabDocument, load);
+      else load();
     }
   }
 
-  function openEntry(input: Entry, listed = false, siblings?: Entry[]) {
+  function openEntry(input: Entry, listed = false) {
     if (!inScope(input, prefs.samuel, rootEnabled)) return;
-    void run(async () => openResolvedEntry(listed ? input : await resolveEntry(input), siblings));
+    void run(async () => openResolvedEntry(listed ? input : await resolveEntry(input)));
   }
 
   function closeDocument() {
@@ -859,7 +859,8 @@ export function FilesScreen() {
       if (!target || !inScope(target, prefs.samuel, rootEnabled)) return;
       const previous = documents.Browse;
       if (kind === 'file' && previous && previous.draft !== previous.original) {
-        await writeText(previous.entry.id === rename?.entry.id && renamed ? renamed : previous.entry, previous.draft);
+        await writeDocument('Browse', previous,
+          previous.entry.id === rename?.entry.id && renamed ? renamed : previous.entry);
       }
       const entry = await quickCreate(target, kind);
       goTo(target, surface === 'drawer' && kind === 'folder');
@@ -887,11 +888,19 @@ export function FilesScreen() {
     }));
   }
 
+  async function writeDocument(tab: Section, doc: Document, entry = doc.entry) {
+    await writeText(entry, doc.draft, doc.encoding, doc.original);
+    setDocuments(previous => {
+      const current = previous[tab];
+      if (current?.instance !== doc.instance) return previous;
+      return { ...previous, [tab]: { ...current, original: doc.draft } };
+    });
+  }
+
   function saveDocument() {
     if (!document) return;
     void run(async () => {
-      await writeText(document.entry, document.draft);
-      updateDocument({ original: document.draft });
+      await writeDocument(section, document);
       refresh();
     });
   }
@@ -980,7 +989,10 @@ export function FilesScreen() {
 
   function openIn(entry: Entry) {
     setMoreOpen(false);
-    closeMenuThen(() => void run(async () => { await openSystem(await resolveEntry(entry), true); }));
+    closeMenuThen(() => void run(async () => {
+      await openEntryIn(await resolveEntry(entry));
+      rememberOpened(entry);
+    }));
   }
 
   function fileActions(items: Entry[], photoOnly = false) {
@@ -1000,6 +1012,14 @@ export function FilesScreen() {
           }));
         }} />
         <RowAction icon={ExternalLink} label="Open in" onPress={() => openIn(item)} />
+        {!photoOnly && isImage(item) && <RowAction icon={Picture} label="View in gallery" onPress={() => {
+          setMoreOpen(false);
+          closeMenuThen(() => void run(async () => {
+            const entry = await resolveEntry(item);
+            const nearby = entry.parent?.uri === folder?.uri ? currentListing?.items : undefined;
+            await showGallery(entry, nearby);
+          }));
+        }} />}
       </>}
       {item && !photoOnly && <RowAction icon={Bookmark} label={bookmarked ? 'Remove bookmark' : 'Add bookmark'}
         onPress={() => { setMoreOpen(false); toggleBookmark(item); }} />}
@@ -1048,15 +1068,15 @@ export function FilesScreen() {
     onDraft: (value: string) => { if (activeName.current === editName) editName.draft = value; },
   };
   const nameless = !!document && /^Nameless(?: \d+)?\.md$/i.test(document.entry.name);
-  const canOpenFolder = selection.length ? selection.length === 1 && selection[0].folder : contents.some(entry => entry.folder);
+  const canOpenEntry = selection.length ? selection.length === 1 : contents.length > 0;
   const shortcuts: Partial<Record<DirectoryCommand, (event: DirectoryShortcutEvent) => void>> =
     browsing && !searching && !editName && !menu && !moreOpen && !gallery && !drawer && !busy ? {
       back: trail.back.length ? () => stepDirectory('back') : undefined,
       forward: trail.forward.length ? () => stepDirectory('forward') : undefined,
       parent: folder?.parent ? openParent : undefined,
-      open: canOpenFolder ? ({ focusedEntryId }) => {
+      open: canOpenEntry ? ({ focusedEntryId }) => {
         const entry = selection[0] ?? contents.find(entry => entry.id === focusedEntryId);
-        if (entry?.folder) openEntry(entry, true);
+        if (entry) openEntry(entry, true);
       } : undefined,
       home: openHome,
       location: promptPath,
@@ -1263,7 +1283,7 @@ export function FilesScreen() {
             sort={prefs.sort} ascending={prefs.ascending} showHidden={prefs.hidden}
             thumbnails={prefs.thumbnails} wrapNames={prefs.wrapNames}
             rename={editName?.surface === 'drawer' ? inlineRename : undefined}
-            onOpenFile={(entry, siblings) => openEntry(entry, true, siblings)}
+            onOpenFile={entry => openEntry(entry, true)}
             onNewFile={target => makeNew('file', 'drawer', target)}
             onNewFolder={target => makeNew('folder', 'drawer', target)}
             onSettings={() => setMenu({ type: 'settings' })} onSort={() => setMenu({ type: 'sort' })}
@@ -1377,8 +1397,8 @@ export function FilesScreen() {
             onPress={() => setPreference({ wrapNames: !prefs.wrapNames })} />
           <RowAction icon={Eye} label="Hidden files" detail={prefs.hidden ? 'Shown' : 'Hidden'}
             onPress={() => setPreference({ hidden: !prefs.hidden })} />
-          <RowAction icon={BookOpen} label="Open text files in" detail={prefs.reading ? 'Reading view' : 'Source mode'}
-            onPress={() => setPreference({ reading: !prefs.reading })} />
+          <RowAction icon={BookOpen} label="Open plain text in" detail={modeLabels[prefs.textMode ?? 'source']}
+            onPress={() => setPreference({ textMode: prefs.textMode === 'read' ? 'source' : 'read' })} />
           <RowAction icon={modeIcons[markdownMode]} label="Open Markdown in" detail={modeLabels[markdownMode]}
             onPress={() => setPreference({ markdownMode: markdownModes[(markdownModes.indexOf(markdownMode) + 1) % markdownModes.length] })} />
           <RowAction icon={Type} label="Editor text size" detail={prefs.fontSize + ' pt'}
