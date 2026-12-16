@@ -662,6 +662,16 @@ export function FilesScreen() {
     setSaved(previous => ({ ...previous, recent: addLocation(previous.recent, entry, 30) }));
   }
 
+  function clearHistory() {
+    const ids = new Set(recent.map(entry => entry.id));
+    Alert.alert('Clear history?', 'Remove these entries from History? Your files and bookmarks will stay where they are.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Clear history', onPress: () => setSaved(state => ({
+        ...state, recent: state.recent.filter(entry => !ids.has(entry.id)),
+      })) },
+    ]);
+  }
+
   function loadDocument(entry: Entry, mode: Document['mode'], text: DecodedText, tab = section) {
     const { content: original, encoding } = text;
     const instance = ++documentSequence.current;
@@ -1326,6 +1336,15 @@ export function FilesScreen() {
                     onPress={() => setPreference({ grid: !prefs.grid })} />
                 </View>
               )}
+              {section === 'Recent' && !!recent.length && !selection.length && (
+                <View style={screen.listHeader}>
+                  <Text style={[styles.label, { flex: 1 }]}>{recent.length} {recent.length === 1 ? 'item' : 'items'}</Text>
+                  <Pressable accessibilityRole="button" accessibilityLabel="Clear history" onPress={clearHistory}
+                    style={({ pressed }) => [screen.sort, pressed && styles.highlight]}>
+                    <Text style={screen.sortText}>Clear history</Text>
+                  </Pressable>
+                </View>
+              )}
               <View style={screen.list}>
                 <FileList entries={contents} list={section} folderId={section === 'Browse' ? folder?.id : undefined}
                   loading={loading} grid={section === 'Browse' && prefs.grid}
@@ -1442,7 +1461,9 @@ export function FilesScreen() {
                   menu?.type === 'path' ? 'Open path' : 'Browse'
       } onClose={() => setMenu(undefined)} onAfterClose={finishMenuDismissal}
         wrapTitle={prefs.wrapNames && (menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo')}
-        tall={menu?.type === 'command' || menu?.type === 'settings' || menu?.type === 'destination' || menu?.type === 'entry' || menu?.type === 'image-paths'}>
+        editingName={menu?.type === 'name' || menu?.type === 'archive'}
+        tall={menu?.type === 'command' || menu?.type === 'settings' || menu?.type === 'destination' ||
+          menu?.type === 'entry' || menu?.type === 'image-paths'}>
         {menu?.type === 'command' && <CommandEditor command={menu.command} showHidden={prefs.hidden}
           folders={[actionFolder, home, trail.anchor, ...places, root].filter((item): item is Entry => !!item?.folder)}
           onSave={saveCommand} />}
@@ -1585,12 +1606,11 @@ export function FilesScreen() {
               onPress={() => setStartup(entry)} />)}
         </View>}
         {(menu?.type === 'name' || menu?.type === 'archive') && (
-          <View style={screen.form}>
-            <Text style={styles.label}>{menu.type === 'archive' ? 'Archive name' : 'Name'}</Text>
+          <View style={screen.nameForm}>
             <TextInput accessibilityLabel={menu.type === 'archive' ? 'Archive name' : 'Name'}
-              value={name} onChangeText={setName}
-              autoCapitalize="none" autoCorrect={false} placeholder="Name"
-              placeholderTextColor={colors.muted} style={screen.nameInput}
+              value={name} onChangeText={setName} autoFocus returnKeyType="done"
+              autoCapitalize="none" autoCorrect={false} spellCheck={false} placeholder="Name"
+              placeholderTextColor={colors.muted} style={[screen.nameInput, screen.nameField]}
               onSubmitEditing={menu.type === 'archive' ? submitArchive : submitName} />
             <Pressable disabled={!name.trim() || busy} accessibilityRole="button"
               onPress={menu.type === 'archive' ? submitArchive : submitName}
@@ -1714,6 +1734,8 @@ const screen = StyleSheet.create({
   drawerLabel: { fontWeight: '700', color: colors.muted, fontSize: 18 },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, backgroundColor: '#0008' },
   form: { gap: 13, padding: 7 },
+  nameForm: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, paddingVertical: 4 },
+  nameField: { flexGrow: 1, flexBasis: 160, minWidth: 0 },
   nameInput: {
     minHeight: 50, backgroundColor: colors.rail, borderRadius: 10, paddingHorizontal: 13,
     borderWidth: 1, borderColor: colors.line, fontSize: 17, color: colors.text,

@@ -132,6 +132,7 @@ export function FileDrawer({
         </View>
       </View>
       <FlatList ref={listRef} data={rows} keyExtractor={({ entry }) => entry.id}
+        onLayout={() => { if (open && renamingIndex >= 0) scrollToName(renamingIndex); }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={drawer.content}
         windowSize={7} viewabilityConfig={thumbnailVisibility} onViewableItemsChanged={onViewableItemsChanged}
