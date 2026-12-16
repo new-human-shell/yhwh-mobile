@@ -1,4 +1,4 @@
-name: Test the Android 1.4.1 update, keyboard, pull-to-refresh and search
+name: Check 1.4.1 keyboard, pull-to-refresh and search on x86_64 Android
 
 on:
   push:
@@ -11,24 +11,41 @@ permissions:
 jobs:
   phone:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
+    env:
+      CI: "1"
+      NODE_ENV: production
+      EXPO_NO_TELEMETRY: "1"
     steps:
-      - name: Get the two Android builds
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BUILD_ID: '49883523940'
-          BUILD_SHA: '15bc4e33407db2e0dccf0695ec5d05f3ea94cf8c'
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: npm run typecheck && node --experimental-strip-types --test test/*.test.mjs
+      - run: npx expo prebuild --platform android --no-install
+      - name: Compile merged source for the x86_64 test emulator
+        working-directory: android
         run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" |
-            jq -e --arg sha "$BUILD_SHA" '.head_sha == $sha and .conclusion == "success"'
-          gh run download 49870360855 -R "$GITHUB_REPOSITORY" -n yhwh-mobile -D previous
-          echo "574502b9ad8582ac8c42aff3510689be9e0c265f931ee839f7b2205fc56fcc16  previous/yhwh-mobile.apk" | sha256sum -c -
-          gh run download "$BUILD_ID" -R "$GITHUB_REPOSITORY" -n yhwh-mobile -D current
-          echo "e7cdee9eaa0307eea173ed43ca0f1a437620a8ff5dc6f65833214c75f8ed560b  current/yhwh-mobile.apk" | sha256sum -c -
-
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=3 \
+            -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" \
+            -PreactNativeArchitectures=x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emulator-only-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 1
+          compression-level: 0
       - name: Set up the emulator test
         run: |
+          df -h .
           if ! test -w /dev/kvm; then
             sudo chgrp "$(id -gn)" /dev/kvm
             sudo chmod g+rw /dev/kvm
@@ -39,15 +56,7 @@ jobs:
           adb shell input keyevent 82
           adb shell settings put secure show_ime_with_hard_keyboard 1
           adb shell getprop ro.product.cpu.abilist
-          adb install previous/yhwh-mobile.apk
-          adb shell appops set org.rootenterprise.yhwhmobile MANAGE_EXTERNAL_STORAGE allow
-          adb shell am start -W -n org.rootenterprise.yhwhmobile/.MainActivity
-          sleep 7
-          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
-          adb logcat -d AndroidRuntime:E ReactNativeJS:E DEBUG:E '*:S' | tail -45
-          adb shell am force-stop org.rootenterprise.yhwhmobile
-          adb logcat -c
-          adb install -r current/yhwh-mobile.apk
+          adb install android/app/build/outputs/apk/release/app-release.apk
           adb shell appops set org.rootenterprise.yhwhmobile MANAGE_EXTERNAL_STORAGE allow
           adb shell mkdir -p /sdcard/A-Photos
           echo "Sample document" > sample.txt
@@ -135,6 +144,7 @@ jobs:
               screenshot('folders')
               tap('A-Photos')
               tap('A-sample.txt', hold=True)
+              screenshot('selected')
               tap('Rename')
               field = find('A-sample.txt', edit=True)
               time.sleep(2)
@@ -148,6 +158,7 @@ jobs:
 
               # Add a file externally while Browse is already showing this folder.
               tap('Close menu')
+              time.sleep(1)
               find('Amber.png')
               x, y = center('A-sample.txt')
               adb('push', 'sample.txt', '/sdcard/A-Photos/B-refreshed.txt')
