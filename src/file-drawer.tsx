@@ -1,4 +1,4 @@
-import { ArrowUpDown, ChevronDown, ChevronRight, ChevronsUp, FileImage, FilePenLine, FileText, FileVideo, Folder, FolderPlus, PanelLeftClose, Settings } from 'lucide-react-native';
+import { ArrowUpDown, ChevronDown, ChevronRight, ChevronsUp, FileImage, FilePenLine, FileText, FileVideo, Folder, FolderPlus, Settings } from 'lucide-react-native';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-thumbnail';
@@ -16,7 +16,7 @@ const noChildren: Entry[] = [];
 
 export function FileDrawer({
   root, open, selected, revision, sort, ascending, showHidden, thumbnails, wrapNames, rename,
-  onOpenFile, onNewFile, onNewFolder, onSettings, onSort, onClose,
+  onOpenFile, onNewFile, onNewFolder, onSettings, onSort,
 }: {
   root: Entry;
   open: boolean;
@@ -33,7 +33,6 @@ export function FileDrawer({
   onNewFolder: (folder?: Entry) => void;
   onSettings: () => void;
   onSort: () => void;
-  onClose: () => void;
 }) {
   const [expanded, setExpanded] = useState(() => new Set<string>());
   const requests = useMemo<BranchRequests>(() => ({ pending: new Set(), current: true }), [root.uri, revision]);
@@ -128,10 +127,8 @@ export function FileDrawer({
     <View style={drawer.panel}>
       <View style={drawer.header}>
         <View style={drawer.heading}>
-          <Text style={drawer.title}>Files</Text>
           <Text numberOfLines={wrapNames ? undefined : 1} style={drawer.hint}>{creationFolder?.name ?? root.name}</Text>
         </View>
-        <IconButton icon={PanelLeftClose} label="Close file drawer" onPress={onClose} />
       </View>
       <FlatList ref={listRef} data={rows} keyExtractor={({ entry }) => entry.id}
         keyboardShouldPersistTaps="handled"
@@ -221,11 +218,10 @@ export function FileDrawer({
 const drawer = StyleSheet.create({
   panel: { flex: 1, backgroundColor: colors.rail, borderRightWidth: 1, borderColor: colors.line },
   header: {
-    flexDirection: 'row', alignItems: 'center', minHeight: 73, paddingHorizontal: 15,
+    flexDirection: 'row', alignItems: 'center', minHeight: 36, paddingHorizontal: 15,
     paddingLeft: 22, borderBottomWidth: 1, borderColor: colors.line,
   },
   heading: { flex: 1, gap: 3 },
-  title: { color: colors.text, fontSize: 23, fontWeight: '700' },
   hint: { color: colors.muted, fontSize: 13 },
   content: { paddingHorizontal: 10, paddingVertical: 10 },
   row: { gap: 7, borderRadius: 9, flexDirection: 'row', alignItems: 'center', paddingRight: 8, paddingVertical: 4 },

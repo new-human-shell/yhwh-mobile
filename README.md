@@ -4,7 +4,11 @@ YHWH is a local file manager and text editor for Android and iOS. On the welcome
 
 In Browse, the **一 十 .. ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder. Tap **＠ set** in the bottom bar to mark the current folder, then tap **＠** in the top row to return to it. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected item, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
 
-The top-left button opens a file tree for the current location. **creat** opens a new file with its name selected. Type the full name, such as `Makefile`, `hello.c`, or `notes.md`. No extension is added. **mkdir** selects the new folder name in the list or drawer where you created it. Both use **Nameless**, then **Nameless 1**, and so on as needed. Tap the body to start writing, or tap a Nameless title later to rename it. Use the file menu to switch views, pin a file, or manage it.
+The top-left button opens **~/bin**. Tap **+** to name a command, choose Copy or Move, enter a pattern like `*.jpg`, and pick the source and destination folders. Tap a saved command to preview the matches and confirm the transfer. Hold and drag to reorder commands. The **Files** tab opens the file tree.
+
+Patterns match file names in the source folder only. They are case sensitive. Use `*` for any number of characters, `?` for one, and `[0-9]` for one digit. Start the pattern with a dot to match hidden names. Commands skip folders, symbolic links and names already in the destination.
+
+**creat** opens a new file with its name selected. Type the full name, such as `Makefile`, `hello.c`, or `notes.md`. No extension is added. **mkdir** selects the new folder name in the list or drawer where you created it. Both use **Nameless**, then **Nameless 1**, and so on as needed. Tap the body to start writing, or tap a Nameless title later to rename it. Use the file menu to switch views, pin a file, or manage it.
 
 Markdown opens in **Live Preview**. Tap a heading, paragraph, or other block to edit its Markdown in place. The top-right view button switches between Live Preview and **Reading view**. Choose **Source mode** in the file menu for whole-file editing and selections. **Save** writes the draft in either editing mode.
 

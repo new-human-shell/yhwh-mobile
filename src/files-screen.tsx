@@ -3,7 +3,7 @@ import { shareAsync } from 'expo-sharing';
 import {
   Archive, ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Bookmark, CheckSquare, ChevronLeft,
   Clock, Code2, Copy, EllipsisVertical, ExternalLink, Eye, EyeOff, FilePenLine, Folder, FolderInput, FolderOpen,
-  FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftOpen, Pencil, Pin, Plus, Shield,
+  FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, Shield,
   Info, RefreshCw, Scissors, Search, Settings, Share2, Terminal, Trash2, TriangleAlert, Type, Upload, X,
 } from 'lucide-react-native';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
@@ -14,8 +14,12 @@ import {
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { archiveEntries } from './archive';
-import { moveBookmark } from './bookmarks';
+import { moveVisibleItem } from './bookmarks';
+import { BinDrawer } from './bin-drawer';
 import { FileList } from './browser';
+import { CommandEditor } from './command-editor';
+import { checkPreview, planCommand, type FileCommand } from './file-commands';
+import { matchesGlob } from './glob';
 import { CreatedDocumentEntrance, DocumentPane, type Document } from './document';
 import { entryPath, lookupFolder, type ImageEnvironment } from './document-images';
 import { FileDrawer } from './file-drawer';
@@ -48,6 +52,7 @@ type Preferences = {
 };
 type SavedState = {
   preferences: Preferences; bookmarks: Entry[]; recent: Entry[]; pins: Entry[];
+  commands: FileCommand[];
   home?: Entry; startup?: Entry; samuelStartup?: Entry;
 };
 type EditName = { entry: Entry; surface: 'title' | 'list' | 'drawer'; draft: string };
@@ -63,6 +68,7 @@ type DirectoryCommand = DirectoryDirection | 'parent' | 'open' | 'home' | 'locat
 type DirectoryShortcutEvent = { command: DirectoryCommand; focusedEntryId?: string };
 type Menu =
   | { type: 'browse' | 'new' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
+  | { type: 'command'; command?: FileCommand }
   | { type: 'ancestors'; entries: Entry[] }
   | { type: 'entry' | 'document' | 'photo'; entry: Entry }
   | { type: 'name' | 'properties'; entry: Entry }
@@ -74,7 +80,7 @@ const initial: SavedState = {
     sort: 'name', ascending: true, grid: false, hidden: false, thumbnails: true, wrapNames: true,
     inscriptions: true, fontSize: 16, samuel: false,
   },
-  bookmarks: [], recent: [], pins: [],
+  bookmarks: [], recent: [], pins: [], commands: [],
 };
 const noEntries: Entry[] = [];
 const markdownModes = ['live', 'read', 'source'] as const;
@@ -156,6 +162,7 @@ export function FilesScreen() {
   const [startupError, setStartupError] = useState('');
   const [revision, setRevision] = useState(0);
   const [drawer, setDrawer] = useState(false);
+  const [drawerTab, setDrawerTab] = useState<'~/bin' | 'Files'>('~/bin');
   const [busy, setBusy] = useState(false);
   const [boot, setBoot] = useState(0);
   const operation = useRef<Promise<void> | null>(null);
@@ -249,6 +256,7 @@ export function FilesScreen() {
       home: saved.home,
       startup: saved.startup,
       samuelStartup: saved.samuelStartup,
+      commands: saved.commands.filter(cmd => !isSessionFolder(cmd.source) && !isSessionFolder(cmd.destination)),
       bookmarks: saved.bookmarks.filter(entry => !isSessionFolder(entry)),
       recent: saved.recent.filter(entry => !isSessionFolder(entry)),
       pins: saved.pins.filter(entry => !isSessionFolder(entry)),
@@ -727,7 +735,7 @@ export function FilesScreen() {
 
   function reorderPlaces(from: number, to: number) {
     setSaved(state => {
-      const bookmarks = moveBookmark(state.bookmarks, places, from, to);
+      const bookmarks = moveVisibleItem(state.bookmarks, places, from, to);
       return bookmarks === state.bookmarks ? state : { ...state, bookmarks };
     });
   }
@@ -762,7 +770,12 @@ export function FilesScreen() {
         return doc ? { instance: doc.instance, entry: await link(doc.entry) } : undefined;
       }),
     ]);
-    setSaved(state => ({ ...state, bookmarks, recent, pins, startup, samuelStartup }));
+    const commands = !changes.some(change => change.before.folder) ? saved.commands : await Promise.all(saved.commands.map(async command => {
+      const [source, destination] = await Promise.all([link(command.source), link(command.destination)]);
+      // Keep commands editable when a folder is removed.
+      return { ...command, source: source ?? command.source, destination: destination ?? command.destination };
+    }));
+    setSaved(state => ({ ...state, bookmarks, recent, pins, startup, samuelStartup, commands }));
     if (trailRef.current === currentTrail) {
       const folder = current ?? currentTrail.folder?.parent ?? home;
       putTrail({ folder, anchor: anchor ?? folder, back, forward });
@@ -918,13 +931,16 @@ export function FilesScreen() {
     setMenu(undefined);
   }
 
-  async function transferEntries(items: Entry[], target: Entry, transfer: Transfer, fromClipboard = false) {
+  async function transferEntries(items: Entry[], target: Entry, transfer: Transfer, fromClipboard = false, filesOnly = false) {
     const destination = await resolveEntry(target);
     const changes: EntryChange[] = [];
     const completed = new Set<string>();
     try {
-      for (const before of selectionRoots(items)) {
+      for (const before of filesOnly ? items : selectionRoots(items)) {
         const entry = await resolveEntry(before);
+        if (filesOnly && (entry.folder || entry.symlink || entry.regular === false)) {
+          throw new Error(before.name + ' is no longer a regular file.');
+        }
         if (transfer === 'move') changes.push({ before, after: await moveEntry(entry, destination) });
         else await copyEntry(entry, destination);
         completed.add(before.id);
@@ -939,6 +955,76 @@ export function FilesScreen() {
       setSelection(current => current.filter(item => !completed.has(item.id)));
       refresh();
     }
+  }
+
+  function saveCommand(command: FileCommand) {
+    if (commands.some(other => other.id !== command.id && other.name === command.name)) {
+      Alert.alert('Choose a different name', command.name + ' already exists in ~/bin.');
+      return;
+    }
+    if (isSessionFolder(command.source) || isSessionFolder(command.destination)) {
+      Alert.alert('Choose a persistent folder', 'This folder only grants access until the app closes.');
+      return;
+    }
+    setSaved(state => ({
+      ...state,
+      commands: state.commands.some(other => other.id === command.id)
+        ? state.commands.map(other => other.id === command.id ? command : other)
+        : [...state.commands, command],
+    }));
+    setMenu(undefined);
+  }
+
+  function deleteCommand(command: FileCommand) {
+    Alert.alert('Remove ' + command.name + '?', 'This removes the command from ~/bin. Your files stay in place.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => setSaved(state => ({
+        ...state, commands: state.commands.filter(item => item.id !== command.id),
+      })) },
+    ]);
+  }
+
+  async function commandPlan(command: FileCommand) {
+    const [source, destination] = await Promise.all([resolveEntry(command.source), resolveEntry(command.destination)]);
+    if (![source, destination].every(entry => entry.folder && inScope(entry, prefs.samuel, rootEnabled))) {
+      throw new Error('Choose two accessible folders.');
+    }
+    const location = async (entry: Entry) => storageAccess?.canonicalPath && /^(file|yhwh-root):/.test(entry.uri)
+      ? storageAccess.canonicalPath(entry.uri) : entry.uri.replace(/\/$/, '');
+    const [from, to] = await Promise.all([location(source), location(destination)]);
+    if (from === to) throw new Error('Choose two different folders.');
+    const [items, existing] = await Promise.all([listEntries(source), listEntries(destination)]);
+    const plan = planCommand(items, existing, name => matchesGlob(name, command.pattern));
+    return { ...plan, source, destination, from, to };
+  }
+
+  function previewCommand(command: FileCommand) {
+    void run(async () => {
+      const plan = await commandPlan(command);
+      const { files, skipped, source, destination } = plan;
+      const verb = command.transfer === 'move' ? 'Move' : 'Copy';
+      const count = files.length + (files.length === 1 ? ' file' : ' files');
+      const existing = skipped ? '\n' + skipped + ' already in the destination. Skipping those.' : '';
+      if (!files.length) {
+        Alert.alert(command.name, (skipped ? 'Nothing new to transfer.' : 'No files match ' + command.pattern + '.') + existing);
+        return;
+      }
+      const summary = [
+        entryPath(source) ?? source.name, '→ ' + (entryPath(destination) ?? destination.name), '',
+        ...files.slice(0, 8).map(file => file.name),
+      ];
+      if (files.length > 8) summary.push('… and ' + (files.length - 8) + ' more');
+      Alert.alert(command.name, summary.join('\n') + existing, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: verb + ' ' + count, onPress: () => void run(async () => {
+          const current = await commandPlan(command);
+          if (current.from !== plan.from || current.to !== plan.to) throw new Error('Folder changed. Run the command again.');
+          const confirmed = checkPreview(files, current.files);
+          await transferEntries(confirmed, current.destination, command.transfer, false, true);
+          Alert.alert(command.name, (command.transfer === 'move' ? 'Moved ' : 'Copied ') + count + '.');
+        }) },
+      ]);
+    });
   }
 
   function pasteIntoFolder() {
@@ -1048,6 +1134,9 @@ export function FilesScreen() {
   const root = folder ? entryRoot(folder) : home;
   const places = useMemo(() => saved.bookmarks.filter(entry => inScope(entry, prefs.samuel, rootEnabled)),
     [saved.bookmarks, prefs.samuel, rootEnabled]);
+  const commands = useMemo(() => saved.commands.filter(command =>
+    inScope(command.source, prefs.samuel, rootEnabled) && inScope(command.destination, prefs.samuel, rootEnabled)),
+    [saved.commands, prefs.samuel, rootEnabled]);
   const recent = useMemo(() => saved.recent.filter(entry => inScope(entry, prefs.samuel, rootEnabled)),
     [saved.recent, prefs.samuel, rootEnabled]);
   const pinIds = useMemo(() => saved.pins.length ? new Set(saved.pins.map(entry => entry.id)) : undefined, [saved.pins]);
@@ -1169,9 +1258,8 @@ export function FilesScreen() {
               <IconButton icon={CheckSquare} label="Select all" onPress={() => setSelection(contents.filter(entry => !!entry.parent))} />
             </View>
           ) : <View style={screen.header}>
-            <IconButton icon={PanelLeftOpen} label="Open file drawer" onPress={() => {
-              if (!root) { openHome(); return; }
-              Keyboard.dismiss(); setDrawer(true);
+            <IconButton icon={PanelLeftOpen} label="Open ~/bin" onPress={() => {
+              Keyboard.dismiss(); setDrawerTab('~/bin'); setDrawer(true);
             }} />
             {searching ? (
               <TextInput autoFocus accessibilityLabel="Search files" placeholder="Search this folder"
@@ -1292,19 +1380,40 @@ export function FilesScreen() {
             )}
           </View>}
         </Animated.View>
-        {root && <Animated.View pointerEvents={drawer ? 'auto' : 'none'}
+        <Animated.View pointerEvents={drawer ? 'auto' : 'none'}
           accessibilityElementsHidden={!drawer} importantForAccessibility={drawer ? 'auto' : 'no-hide-descendants'}
           style={[screen.drawer, { width: drawerWidth }, drawerStyle]}>
-          <FileDrawer key={root.id} root={root} open={drawer} selected={document?.entry} revision={revision}
-            sort={prefs.sort} ascending={prefs.ascending} showHidden={prefs.hidden}
-            thumbnails={prefs.thumbnails} wrapNames={prefs.wrapNames}
-            rename={editName?.surface === 'drawer' ? inlineRename : undefined}
-            onOpenFile={entry => openEntry(entry, true)}
-            onNewFile={target => makeNew('file', 'drawer', target)}
-            onNewFolder={target => makeNew('folder', 'drawer', target)}
-            onSettings={() => setMenu({ type: 'settings' })} onSort={() => setMenu({ type: 'sort' })}
-            onClose={closeDrawer} />
-        </Animated.View>}
+          <View style={screen.drawerTabs}>
+            {(['~/bin', 'Files'] as const).map(tab => <Pressable accessibilityRole="tab" key={tab}
+              accessibilityState={{ selected: drawerTab === tab }}
+              onPress={() => { finishInlineName(); setDrawerTab(tab); }}
+              style={[screen.tab, drawerTab === tab && screen.activeTab]}>
+              <Text style={[screen.drawerLabel, drawerTab === tab && { color: colors.lavender }]}>{tab}</Text>
+            </Pressable>)}
+            <IconButton icon={PanelLeftClose} label="Close ~/bin" onPress={closeDrawer} />
+          </View>
+          {drawerTab === '~/bin' && <BinDrawer commands={commands} busy={busy}
+            onAdd={() => {
+              if (folder || home || places.some(item => item.folder)) setMenu({ type: 'command' });
+              else void run(async () => { if (await getHome()) setMenu({ type: 'command' }); });
+            }}
+            onEdit={command => setMenu({ type: 'command', command })}
+            onRun={previewCommand} onDelete={deleteCommand}
+            onMove={(from, to) => setSaved(state => ({
+              ...state, commands: moveVisibleItem(state.commands, commands, from, to),
+            }))} />}
+          {drawerTab === 'Files' && !root && <RowAction icon={House} label="Open home" onPress={openHome} />}
+          {root && <View style={drawerTab === 'Files' ? screen.list : { display: 'none' }}>
+            <FileDrawer key={root.id} root={root} open={drawer && drawerTab === 'Files'} selected={document?.entry} revision={revision}
+              sort={prefs.sort} ascending={prefs.ascending} showHidden={prefs.hidden}
+              thumbnails={prefs.thumbnails} wrapNames={prefs.wrapNames}
+              rename={editName?.surface === 'drawer' ? inlineRename : undefined}
+              onOpenFile={entry => openEntry(entry, true)}
+              onNewFile={target => makeNew('file', 'drawer', target)}
+              onNewFolder={target => makeNew('folder', 'drawer', target)}
+              onSettings={() => setMenu({ type: 'settings' })} onSort={() => setMenu({ type: 'sort' })} />
+          </View>}
+        </Animated.View>
         {drawer && <Pressable accessibilityRole="button" accessibilityLabel="Dismiss file drawer" onPress={closeDrawer}
           style={[screen.scrim, { left: drawerWidth }]} />}
         {moreOpen && selection.length > 0 && (
@@ -1318,6 +1427,7 @@ export function FilesScreen() {
         )}
       </View>
       <Sheet open={!!menu} title={
+        menu?.type === 'command' ? (menu.command ? 'Edit command' : 'New command') :
         menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo' ? menu.entry.name :
           menu?.type === 'settings' ? 'Settings' : menu?.type === 'sort' ? 'Sort files' :
             menu?.type === 'questions' ? 'Hey You! Click Me.' : menu?.type === 'prefix' ? 'Set PREFIX' :
@@ -1329,7 +1439,10 @@ export function FilesScreen() {
                   menu?.type === 'new' ? 'New' : menu?.type === 'path' ? 'Open path' : 'Browse'
       } onClose={() => setMenu(undefined)} onAfterClose={finishMenuDismissal}
         wrapTitle={prefs.wrapNames && (menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo')}
-        tall={menu?.type === 'settings' || menu?.type === 'destination' || menu?.type === 'entry' || menu?.type === 'image-paths'}>
+        tall={menu?.type === 'command' || menu?.type === 'settings' || menu?.type === 'destination' || menu?.type === 'entry' || menu?.type === 'image-paths'}>
+        {menu?.type === 'command' && <CommandEditor command={menu.command} showHidden={prefs.hidden}
+          folders={[folder, home, trail.anchor, ...places, root].filter((item): item is Entry => !!item?.folder)}
+          onSave={saveCommand} />}
         {menu?.type === 'new' && <View style={styles.group}>
           <RowAction icon={FilePenLine} label="creat" onPress={() => makeNew('file', 'list')} />
           <RowAction icon={FolderPlus} label="mkdir" onPress={() => makeNew('folder', 'list')} />
@@ -1581,7 +1694,12 @@ const screen = StyleSheet.create({
   setGlyph: { color: colors.gold, fontSize: 19, lineHeight: 21, fontWeight: '600' },
   createLabel: { color: colors.gold, fontSize: 12, fontWeight: '600' },
   tabDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.gold, position: 'absolute', top: 8, right: 13 },
-  drawer: { position: 'absolute', top: 0, bottom: 0, left: 0 },
+  drawer: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: colors.rail },
+  drawerTabs: {
+    flexDirection: 'row', padding: 9, gap: 4, alignItems: 'center',
+    borderBottomColor: colors.line, borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  drawerLabel: { fontWeight: '700', color: colors.muted, fontSize: 18 },
   scrim: { position: 'absolute', top: 0, right: 0, bottom: 0, backgroundColor: '#0008' },
   form: { gap: 13, padding: 7 },
   nameInput: {
