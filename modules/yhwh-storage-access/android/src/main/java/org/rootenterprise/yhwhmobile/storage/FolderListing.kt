@@ -82,6 +82,19 @@ internal fun canonicalLocalPath(uri: Uri): String {
   return file.canonicalPath
 }
 
+internal fun countLocalFolder(uri: Uri, showHidden: Boolean): Int {
+  val path = absolutePath(uri, "file")
+  val folder = File(path)
+  // Read names only. Opening the parent should not stat every grandchild.
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    Files.newDirectoryStream(folder.toPath()).use { entries ->
+      return entries.count { showHidden || !it.fileName.toString().startsWith('.') }
+    }
+  }
+  val names = folder.list() ?: throw IOException("Cannot read $path.")
+  return if (showHidden) names.size else names.count { !it.startsWith('.') }
+}
+
 internal fun listLocalFolder(uri: Uri): List<Map<String, Any>> {
   val path = absolutePath(uri, "file")
   val folder = File(path)

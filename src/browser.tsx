@@ -1,7 +1,12 @@
-import { Archive, CheckCircle2, Circle, File, FileCode, FileImage, FileMusic, FileText, FileVideo, Folder, MoreVertical } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
+import { Archive, CheckCircle2, Circle, File, FileCode, FileImage, FileMusic, FileText, FileVideo, Folder, GripVertical, MoreVertical } from 'lucide-react-native';
 import { useLayoutEffect, useRef } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useReducedMotion } from 'react-native-reanimated';
+import ReorderableList, { useReorderableDrag } from 'react-native-reorderable-list';
 import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-thumbnail';
+import { FolderCount } from './folder-count';
 import type { Entry } from './files';
 import { hasTextMime, isImage, isVideo } from './files';
 import { RenameField, type InlineRename } from './rename-field';
@@ -24,8 +29,33 @@ function sizeLabel(size: number | null) {
   return (size / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
-export function FileList({ entries, list, folderId, loading, empty, error, grid, search, thumbnails, wrapNames,
-  rename, selection, onPress, onMore, onSelect, onRefresh }: {
+function confirmLongPress() {
+  const pulse = Platform.OS === 'android'
+    ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press)
+    : Haptics.selectionAsync();
+  void pulse.catch(() => {}); // Haptics are optional and must never block selection.
+}
+
+type Move = (from: number, to: number) => void;
+
+function BookmarkHandle({ name, index, count, move }: {
+  name: string; index: number; count: number; move: Move;
+}) {
+  const drag = useReorderableDrag();
+  return <Pressable accessibilityRole="adjustable" accessibilityLabel={'Reorder ' + name}
+    accessibilityValue={{ min: 1, now: index + 1, max: count }}
+    accessibilityActions={[{ name: 'decrement', label: 'Move up' }, { name: 'increment', label: 'Move down' }]}
+    onAccessibilityAction={({ nativeEvent }) => {
+      if (nativeEvent.actionName === 'increment' && index < count - 1) move(index, index + 1);
+      if (nativeEvent.actionName === 'decrement' && index > 0) move(index, index - 1);
+    }}
+    onPressIn={drag} style={({ pressed }) => [styles.icon, pressed && styles.highlight]}>
+    <GripVertical size={22} color={colors.muted} />
+  </Pressable>;
+}
+
+export function FileList({ entries, list, folderId, loading, empty, error, grid, search, thumbnails, wrapNames, revision, showHidden,
+  rename, selection, onPress, onMore, onSelect, onRefresh, onReorder }: {
   entries: Entry[];
   list: string;
   folderId?: string;
@@ -33,6 +63,8 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
   empty: string;
   error?: string;
   grid: boolean;
+  revision: number;
+  showHidden: boolean;
   search: boolean;
   thumbnails: boolean;
   wrapNames: boolean;
@@ -42,8 +74,10 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
   onMore: (entry: Entry) => void;
   onSelect: (entry: Entry) => void;
   onRefresh: () => void;
+  onReorder?: Move;
 }) {
   const { width } = useWindowDimensions();
+  const reducedMotion = useReducedMotion();
   const columns = grid ? (width >= 750 ? 3 : 2) : 1;
   const listRef = useRef<FlatList<Entry>>(null);
   const { visibleIds, onViewableItemsChanged } = useVisibleFileIds();
@@ -56,54 +90,72 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
     if (renamingId) listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [renamingId]);
 
-  return (
-    <FlatList ref={listRef} key={`${list}:${folderId ?? ''}:${columns}`} accessibilityLabel={list} data={displayed}
-      numColumns={columns} keyExtractor={entry => entry.id}
-      keyboardShouldPersistTaps="handled"
-      windowSize={7} viewabilityConfig={thumbnailVisibility} onViewableItemsChanged={onViewableItemsChanged}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} tintColor={colors.lavender} />}
-      contentContainerStyle={file.content} extraData={selection}
-      ListEmptyComponent={loading ? <ActivityIndicator color={colors.lavender} style={{ padding: 24 }} /> :
-        <Text style={styles.message}>{error || empty}</Text>}
-      renderItem={({ item }) => {
-        const Icon = fileIcon(item);
-        const tint = item.folder ? colors.gold : colors.lavender;
-        const detail = search && item.parent ? item.parent.name : item.folder ? 'Folder' : sizeLabel(item.size);
-        const editing = rename?.entry.id === item.id ? rename : undefined;
-        const checked = selection.has(item.id);
-        const targetStyle = [file.target, grid && file.tileTarget];
-        const itemContent = <>
-          <View style={[file.glyph, { backgroundColor: item.folder ? '#3b3129' : colors.selected }]}>
-            <FileThumbnail entry={item} size={43} enabled={thumbnails && visibleIds.has(item.id)}>
-              <Icon size={22} strokeWidth={1.7} color={tint} />
-            </FileThumbnail>
-          </View>
-          <View style={file.info}>
-            {editing ? <RenameField label={item.folder ? 'Folder name' : 'File name'} name={item.name}
-              onFinish={editing.onFinish} onDraft={editing.onDraft} style={file.nameField} /> :
-              <Text numberOfLines={wrapNames ? undefined : 1} style={file.name}>{item.name}</Text>}
-            {detail ? <Text numberOfLines={1} style={file.detail}>{detail}</Text> : null}
-          </View>
-        </>;
-        return (
-          <View style={[file.row, grid && file.tile, checked && file.checked]}>
-            {editing ? <View style={targetStyle}>{itemContent}</View> : (
-              <Pressable accessibilityRole="button" accessibilityLabel={item.name}
-                testID={item.folder ? 'directory-entry:' + item.id : undefined}
-                accessibilityState={{ selected: checked }} onPress={() => selection.size ? onSelect(item) : onPress(item)}
-                onLongPress={() => onSelect(item)} style={({ pressed }) => [...targetStyle, pressed && styles.highlight]}>
-                {itemContent}
-              </Pressable>
-            )}
-            {selection.size ? (
-              <IconButton icon={checked ? CheckCircle2 : Circle} label={(checked ? 'Deselect ' : 'Select ') + item.name}
-                active={checked} onPress={() => onSelect(item)} />
-            ) : <IconButton icon={MoreVertical} label={'Actions for ' + item.name} disabled={!!editing} onPress={() => onMore(item)} />}
-          </View>
-        );
-      }}
-    />
-  );
+  const renderItem = ({ item, index }: { item: Entry; index: number }) => {
+    const Icon = fileIcon(item);
+    const tint = item.folder ? colors.gold : colors.lavender;
+    const parentName = search ? item.parent?.name : undefined;
+    const detail = parentName ?? sizeLabel(item.size);
+    const editing = rename?.entry.id === item.id ? rename : undefined;
+    const checked = selection.has(item.id);
+    const targetStyle = grid ? [file.tileTarget, checked && file.checked] : [file.target];
+    const actionStyle = grid ? file.tileAction : undefined;
+    const itemContent = <>
+      <View style={[file.glyph, grid ? file.tileGlyph : file.listGlyph,
+        { backgroundColor: item.folder ? '#3b3129' : colors.selected }]}>
+        <FileThumbnail entry={item} size={grid ? 'tile' : 43} enabled={thumbnails && visibleIds.has(item.id)}>
+          <Icon size={grid ? 44 : 22} strokeWidth={1.7} color={tint} />
+        </FileThumbnail>
+      </View>
+      <View style={[file.info, grid ? file.tileInfo : file.listInfo]}>
+        {editing ? <RenameField label={item.folder ? 'Folder name' : 'File name'} name={item.name}
+          onFinish={editing.onFinish} onDraft={editing.onDraft} style={file.nameField} /> :
+          <Text numberOfLines={wrapNames ? undefined : 1} style={file.name}>{item.name}</Text>}
+        {item.folder ? <FolderCount entry={item} visible={visibleIds.has(item.id)} revision={revision}
+          showHidden={showHidden} parentName={parentName} /> :
+          detail ? <Text numberOfLines={1} style={file.detail}>{detail}</Text> : null}
+      </View>
+    </>;
+    return (
+      <View style={grid ? [file.tile, { width: `${100 / columns}%` }] : [file.row, checked && file.checked]}>
+        {onReorder && !selection.size && displayed.length > 1 &&
+          <BookmarkHandle name={item.name} index={index} count={displayed.length} move={onReorder} />}
+        {editing ? <View style={targetStyle}>{itemContent}</View> : (
+          <Pressable accessibilityRole="button" accessibilityLabel={item.name}
+            testID={item.folder ? 'directory-entry:' + item.id : undefined}
+            accessibilityState={{ selected: checked }} onPress={() => selection.size ? onSelect(item) : onPress(item)}
+            delayLongPress={400} onLongPress={() => { confirmLongPress(); onSelect(item); }}
+            style={({ pressed }) => [...targetStyle, pressed && styles.highlight]}>
+            {itemContent}
+          </Pressable>
+        )}
+        {selection.size ? (
+          <IconButton icon={checked ? CheckCircle2 : Circle} label={(checked ? 'Deselect ' : 'Select ') + item.name}
+            style={actionStyle} active={checked} onPress={() => onSelect(item)} />
+        ) : <IconButton icon={MoreVertical} label={'Actions for ' + item.name}
+          style={actionStyle} disabled={!!editing} onPress={() => onMore(item)} />}
+      </View>
+    );
+  };
+  const common = {
+    accessibilityLabel: list, data: displayed, keyExtractor: (entry: Entry) => entry.id,
+    keyboardShouldPersistTaps: 'handled' as const, windowSize: 7, viewabilityConfig: thumbnailVisibility,
+    onViewableItemsChanged, contentContainerStyle: file.content, extraData: selection, renderItem,
+    ListEmptyComponent: loading ? <ActivityIndicator color={colors.lavender} style={{ padding: 24 }} /> :
+      <Text style={styles.message}>{error || empty}</Text>,
+  };
+
+  if (onReorder) {
+    return <GestureHandlerRootView style={{ flex: 1 }}>
+      <ReorderableList {...common} dragEnabled={!selection.size && displayed.length > 1}
+        animationDuration={reducedMotion ? 0 : 150}
+        cellAnimations={{ transform: [], opacity: 1, backgroundColor: colors.raised }}
+        onReorder={({ from, to }) => onReorder(from, to)} />
+    </GestureHandlerRootView>;
+  }
+
+  return <FlatList {...common} ref={listRef} key={`${list}:${folderId ?? ''}:${columns}`}
+    numColumns={columns}
+    refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} tintColor={colors.lavender} />} />;
 }
 
 const file = StyleSheet.create({
@@ -117,13 +169,19 @@ const file = StyleSheet.create({
     flex: 1, minHeight: 66, flexDirection: 'row', alignItems: 'center',
     gap: 13, paddingHorizontal: 6, paddingVertical: 7, borderRadius: 11,
   },
-  tile: {
-    margin: 4, borderWidth: 1, borderBottomWidth: 1, borderColor: colors.line,
-    borderRadius: 14, minHeight: 112, backgroundColor: colors.panel, alignItems: 'flex-start',
+  // Keep an incomplete last row the same width per tile. Reserve action space only below the preview.
+  tile: { padding: 4 },
+  tileTarget: {
+    flexGrow: 1, padding: 5, gap: 4, borderWidth: 1, borderColor: colors.line,
+    borderRadius: 14, backgroundColor: colors.panel,
   },
-  tileTarget: { flexDirection: 'column', alignItems: 'flex-start', gap: 8, padding: 10, minHeight: 112 },
-  glyph: { width: 43, height: 43, alignItems: 'center', justifyContent: 'center', borderRadius: 11, overflow: 'hidden' },
-  info: { flex: 1, justifyContent: 'center', gap: 3, alignSelf: 'stretch' },
+  tileAction: { position: 'absolute', right: 8, bottom: 10 },
+  glyph: { alignItems: 'center', justifyContent: 'center', borderRadius: 11, overflow: 'hidden' },
+  listGlyph: { width: 43, height: 43 },
+  tileGlyph: { width: '100%', aspectRatio: 1 },
+  info: { justifyContent: 'center', gap: 3, alignSelf: 'stretch' },
+  listInfo: { flex: 1 },
+  tileInfo: { minHeight: 48, paddingLeft: 4, paddingRight: 48 },
   name: { color: colors.text, fontSize: 16, fontWeight: '500' },
   nameField: { fontSize: 16, fontWeight: '500' },
   detail: { color: colors.muted, fontSize: 12 },

@@ -7,6 +7,7 @@ import { isImage, isRootEntry, isVideo, type Entry } from './files';
 
 type FrameListener = (uri: string | null) => void;
 type FrameRequest = { key: string; uri: string; listeners: Set<FrameListener> };
+type ThumbnailSize = number | 'tile';
 const frameCache = new Map<string, string>();
 const requests = new Map<string, FrameRequest>();
 const waiting = new Set<FrameRequest>();
@@ -64,7 +65,7 @@ export function useVisibleFileIds() {
 }
 
 export function FileThumbnail({ entry, enabled, size, children }: {
-  entry: Entry; enabled: boolean; size: number; children: ReactNode;
+  entry: Entry; enabled: boolean; size: ThumbnailSize; children: ReactNode;
 }) {
   if (!enabled || isRootEntry(entry) || (!isImage(entry) && !isVideo(entry))) return children;
   const version = JSON.stringify([entry.uri, entry.modified, entry.size]);
@@ -72,7 +73,7 @@ export function FileThumbnail({ entry, enabled, size, children }: {
 }
 
 function Preview({ uri, version, video, size, children }: {
-  uri: string; version: string; video: boolean; size: number; children: ReactNode;
+  uri: string; version: string; video: boolean; size: ThumbnailSize; children: ReactNode;
 }) {
   const [frame, setFrame] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -88,7 +89,7 @@ function Preview({ uri, version, video, size, children }: {
       accessible={false} contentFit="cover" autoplay={false} enforceEarlyResizing cachePolicy="memory"
       recyclingKey={version} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
     {video && loaded && !failed && <View style={thumbnail.play} pointerEvents="none">
-      <Play size={size > 30 ? 15 : 10} color="#fff" fill="#fff" />
+      <Play size={size === 'tile' ? 22 : size > 30 ? 15 : 10} color="#fff" fill="#fff" />
     </View>}
   </>;
 }

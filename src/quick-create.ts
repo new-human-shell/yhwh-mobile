@@ -6,11 +6,10 @@ function usedNames(entries: Entry[]) {
 
 export async function quickCreate(parent: Entry, kind: 'file' | 'folder'): Promise<Entry> {
   const create = kind === 'file' ? createFile : createFolder;
-  const extension = kind === 'file' ? '.md' : '';
   let used = usedNames(await listEntries(parent));
 
   for (let index = 0; ; index += 1) {
-    const name = (index === 0 ? 'Nameless' : `Nameless ${index}`) + extension;
+    const name = index === 0 ? 'Nameless' : `Nameless ${index}`;
     const key = name.toLowerCase();
     if (used.has(key)) continue;
 

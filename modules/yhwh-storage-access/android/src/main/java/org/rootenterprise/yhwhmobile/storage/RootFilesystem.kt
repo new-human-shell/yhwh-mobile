@@ -181,7 +181,7 @@ internal class RootFilesystem {
     input: ((OutputStream) -> Unit)? = null,
     output: (Process) -> T
   ): T {
-    val granted = mode ?: throw IOException("Open Root access in cd first.")
+    val granted = mode ?: throw IOException("Enable root access in Settings first.")
     val verifyUid = """
       if [ "${'$'}(/system/bin/toybox id -u)" != 0 ]; then
         printf 'The device root manager did not grant UID 0.\n' >&2

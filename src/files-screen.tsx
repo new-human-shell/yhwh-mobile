@@ -14,6 +14,7 @@ import {
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { archiveEntries } from './archive';
+import { moveBookmark } from './bookmarks';
 import { FileList } from './browser';
 import { CreatedDocumentEntrance, DocumentPane, type Document } from './document';
 import { entryPath, lookupFolder, type ImageEnvironment } from './document-images';
@@ -22,9 +23,9 @@ import { FileProperties } from './file-properties';
 import { Gallery } from './gallery';
 import { PathBreadcrumbs } from './path-breadcrumbs';
 import {
-  appRoot, copyEntry, createFolder, deleteEntry, deviceHome, entryRoot, importFiles, isAppEntry, isSandboxLocation, isSessionFolder,
+  appRoot, copyEntry, countFolderItems, createFolder, deleteEntry, deviceHome, entryRoot, importFiles, isAppEntry, isSandboxLocation, isSessionFolder,
   isImage, isMarkdown, isRootEntry, isWithin, listEntries, loadState, moveEntry, openDefaultApp, openDevicePath, openEntryIn,
-  pickFolder, readForOpen, remapEntry, renameEntry, requestDeviceHome, resolveEntry, resolveFolderPath, saveState, searchEntries,
+  readForOpen, remapEntry, renameEntry, requestDeviceHome, resolveEntry, resolveFolderPath, saveState, searchEntries,
   setRootAccess, sortEntries, supportsDevicePaths, supportsRootAccess, uriForSharing, writeText,
   type Entry, type Sort,
 } from './files';
@@ -111,10 +112,6 @@ function visible(entry: Entry, includeHidden: boolean) {
 function inScope(entry: Entry, samuel: boolean, rootEnabled = false) {
   if (isRootEntry(entry)) return !samuel && rootEnabled;
   return samuel ? isAppEntry(entry) : !isSandboxLocation(entry);
-}
-
-function noteTitle(entry: Entry) {
-  return entry.name.replace(/\.md$/i, '');
 }
 
 function selectionRoots(entries: Entry[]) {
@@ -304,9 +301,9 @@ export function FilesScreen() {
     setPropertyCount(undefined);
     if (!properties?.folder) return;
     let active = true;
-    listEntries(properties).then(items => { if (active) setPropertyCount(items.length); }, () => {});
+    countFolderItems(properties, prefs.hidden).then(count => { if (active) setPropertyCount(count); }, () => {});
     return () => { active = false; };
-  }, [properties]);
+  }, [properties, prefs.hidden, revision]);
 
   useEffect(() => {
     progress.set(withTiming(drawer ? 1 : 0, {
@@ -728,10 +725,17 @@ export function FilesScreen() {
     setMenu(undefined);
   }
 
+  function reorderPlaces(from: number, to: number) {
+    setSaved(state => {
+      const bookmarks = moveBookmark(state.bookmarks, places, from, to);
+      return bookmarks === state.bookmarks ? state : { ...state, bookmarks };
+    });
+  }
+
   function attachFolder() {
     if (prefs.samuel) return;
     closeMenuThen(() => void run(async () => {
-      const picked = await pickFolder();
+      const picked = await requestDeviceHome();
       if (!picked) return;
       setSaved(state => ({ ...state, bookmarks: addLocation(state.bookmarks, picked) }));
       goTo(picked);
@@ -770,7 +774,12 @@ export function FilesScreen() {
         const current = latest[label];
         const remapped = updatedDocs[index];
         if (current && remapped && current.instance === remapped.instance) {
-          next[label] = remapped.entry ? { ...current, entry: remapped.entry } : undefined;
+          const { entry } = remapped;
+          if (!entry) { next[label] = undefined; return; }
+          // A filename change can opt into or out of Markdown without reloading the draft.
+          const markdown = isMarkdown(entry);
+          const mode = markdown === isMarkdown(current.entry) ? current.mode : markdown ? markdownMode : 'source';
+          next[label] = { ...current, entry, mode };
         }
       });
       return next;
@@ -816,7 +825,7 @@ export function FilesScreen() {
   }
 
   function beginName(entry: Entry, surface: EditName['surface']) {
-    const edit = { entry, surface, draft: surface === 'title' ? noteTitle(entry) : entry.name };
+    const edit = { entry, surface, draft: entry.name };
     activeName.current = edit;
     setEditName(edit);
   }
@@ -825,11 +834,9 @@ export function FilesScreen() {
     if (!edit || edit !== activeName.current) return;
     activeName.current = undefined;
     setEditName(undefined);
-    const { entry, surface } = edit;
-    const trimmed = value?.trim();
-    if (!trimmed) return;
-    const name = surface === 'title' && !/\.md$/i.test(trimmed) ? trimmed + '.md' : trimmed;
-    if (name !== entry.name) return { entry, name };
+    const { entry } = edit;
+    const name = value?.trim();
+    if (name && name !== entry.name) return { entry, name };
   }
 
   async function commitName(change?: NameChange) {
@@ -867,7 +874,7 @@ export function FilesScreen() {
       if (kind === 'file') {
         const instance = ++documentSequence.current;
         setDocuments(latest => ({
-          ...latest, Browse: { entry, instance, mode: markdownMode, original: '', draft: '', slide: true },
+          ...latest, Browse: { entry, instance, mode: 'source', original: '', draft: '', slide: true },
         }));
         setSaved(state => ({ ...state, recent: addLocation(state.recent, entry, 30) }));
       }
@@ -1057,7 +1064,7 @@ export function FilesScreen() {
   const onWelcome = atWelcome && section === 'Browse' && !searching;
   const showList = !document || searching;
   const currentEntry = document?.entry ?? (section === 'Browse' && !onWelcome ? folder : undefined);
-  const title = document ? noteTitle(document.entry)
+  const title = document ? document.entry.name
     : section === 'Browse' ? (onWelcome ? 'YHWH' : folder?.name ?? 'YHWH')
       : section === 'Places' ? (atWelcome ? 'Places' : 'cd') : (atWelcome ? 'Recent' : 'History');
   const sortLabel = sorts.find(sort => sort.key === prefs.sort)?.label;
@@ -1067,7 +1074,7 @@ export function FilesScreen() {
     onFinish: (value: string) => finishInlineName(editName, value),
     onDraft: (value: string) => { if (activeName.current === editName) editName.draft = value; },
   };
-  const nameless = !!document && /^Nameless(?: \d+)?\.md$/i.test(document.entry.name);
+  const nameless = !!document && /^Nameless(?: \d+)?(?:\.md)?$/i.test(document.entry.name);
   const canOpenEntry = selection.length ? selection.length === 1 : contents.length > 0;
   const shortcuts: Partial<Record<DirectoryCommand, (event: DirectoryShortcutEvent) => void>> =
     browsing && !searching && !editName && !menu && !moreOpen && !gallery && !drawer && !busy ? {
@@ -1127,14 +1134,15 @@ export function FilesScreen() {
       imageEnvironment={imageEnvironment} imageLocation={imageLocation}
       onDraft={draft => updateDocument({ draft })} onSave={saveDocument} />
   );
-  const deviceActions = !prefs.samuel && <>
-    {directPaths && <>
+  const addDeviceFolder = Platform.OS === 'ios' && !prefs.samuel &&
+    <RowAction icon={FolderOpen} label="Add a device folder" onPress={attachFolder} />;
+  const deviceActions = <>
+    {directPaths && section !== 'Places' && <>
       <RowAction icon={HardDrive} label="Filesystem /" detail={rootEnabled ? 'Root access on' : undefined}
         onPress={() => openPath('/')} />
       <RowAction icon={Terminal} label="Open path" onPress={promptPath} />
     </>}
-    <RowAction icon={FolderOpen} label={Platform.OS === 'android' ? 'Choose from Android Files' : 'Add a device folder'}
-      onPress={attachFolder} />
+    {addDeviceFolder}
   </>;
   const rootAction = rootAccess && <RowAction icon={Shield}
     label={rootEnabled ? 'Turn off root access' : 'Enable root access'}
@@ -1221,16 +1229,18 @@ export function FilesScreen() {
               <View style={screen.list}>
                 <FileList entries={contents} list={section} folderId={section === 'Browse' ? folder?.id : undefined}
                   loading={loading} grid={section === 'Browse' && prefs.grid}
+                  revision={revision} showHidden={prefs.hidden}
                   empty={section === 'Places' ? 'Bookmarked folders appear here.' :
                     section === 'Recent' ? 'Files you open appear here.' : term ? 'No matching files.' : 'This folder is empty.'}
                   search={!!term} error={section === 'Browse' ? contentsResult?.error : undefined}
                   thumbnails={prefs.thumbnails} wrapNames={prefs.wrapNames}
                   rename={editName?.surface === 'list' && editName.entry.parent?.id === folder?.id &&
                     section === 'Browse' && !searching ? inlineRename : undefined}
+                  onReorder={section === 'Places' ? reorderPlaces : undefined}
                   selection={selectionIds} onSelect={selectEntry}
                   onPress={entry => openEntry(entry, section === 'Browse')} onMore={rowMenu} onRefresh={refresh} />
-                {section === 'Places' && !prefs.samuel && <View style={screen.placesActions}>
-                  {deviceActions}
+                {section === 'Places' && addDeviceFolder && <View style={screen.placesActions}>
+                  {addDeviceFolder}
                 </View>}
               </View>
             </>
@@ -1262,6 +1272,12 @@ export function FilesScreen() {
               </Pressable>
             ) : (
               <>
+                {browsing && folder && <Pressable accessibilityRole="button" accessibilityLabel="set"
+                  accessibilityHint={'Set @ to ' + folder.name} onPress={setAnchor} disabled={busy}
+                  style={({ pressed }) => [screen.tab, pressed && styles.highlight, busy && styles.disabled]}>
+                  <Text style={screen.setGlyph}>＠</Text>
+                  <Text style={screen.createLabel}>set</Text>
+                </Pressable>}
                 <Pressable accessibilityRole="button" accessibilityLabel="creat" onPress={() => makeNew('file', 'list')}
                   style={screen.tab}>
                   <FilePenLine size={19} color={colors.gold} strokeWidth={1.65} />
@@ -1562,6 +1578,7 @@ const screen = StyleSheet.create({
   tab: { flex: 1, justifyContent: 'center', alignItems: 'center', minHeight: 53, gap: 4, borderRadius: 13 },
   activeTab: { backgroundColor: colors.selected },
   tabLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
+  setGlyph: { color: colors.gold, fontSize: 19, lineHeight: 21, fontWeight: '600' },
   createLabel: { color: colors.gold, fontSize: 12, fontWeight: '600' },
   tabDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.gold, position: 'absolute', top: 8, right: 13 },
   drawer: { position: 'absolute', top: 0, bottom: 0, left: 0 },

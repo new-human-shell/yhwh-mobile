@@ -270,7 +270,8 @@ export async function deviceHome(savedHome?: Entry | null): Promise<Entry | null
 }
 
 export async function requestDeviceHome(): Promise<Entry | null> {
-  if (Platform.OS !== 'android' || !storageAccess?.requestHome) return pickFolder();
+  if (Platform.OS !== 'android') return pickGrantedFolder();
+  if (!storageAccess?.requestHome) throw new Error('Device storage access is unavailable in this build.');
   if (Number(Platform.Version) < 30 && !await storageAccess.getHome?.()) {
     await PermissionsAndroid.requestMultiple([
       PermissionsAndroid.PERMISSIONS.READ_EXTERNAL_STORAGE,
@@ -280,7 +281,7 @@ export async function requestDeviceHome(): Promise<Entry | null> {
   return sharedStorageRoot(await storageAccess.requestHome());
 }
 
-export async function pickFolder(): Promise<Entry | null> {
+async function pickGrantedFolder(): Promise<Entry | null> {
   try {
     if (Platform.OS === 'ios' && storageAccess?.pickFolder) {
       const granted = await storageAccess.pickFolder();
@@ -292,6 +293,15 @@ export async function pickFolder(): Promise<Entry | null> {
     if (error instanceof Error && /picking .*cancel|picker .*cancel/i.test(error.message)) return null;
     throw error;
   }
+}
+
+export async function countFolderItems(folder: Entry, showHidden: boolean): Promise<number> {
+  if (!folder.folder) throw new Error(`${folder.name} is a file.`);
+  if (folder.uri.startsWith('file://') && storageAccess?.countLocalFolder) {
+    return storageAccess.countLocalFolder(folder.uri, showHidden);
+  }
+  const children = await listEntries(folder);
+  return showHidden ? children.length : children.filter(child => !child.name.startsWith('.')).length;
 }
 
 export async function listEntries(folder: Entry): Promise<Entry[]> {

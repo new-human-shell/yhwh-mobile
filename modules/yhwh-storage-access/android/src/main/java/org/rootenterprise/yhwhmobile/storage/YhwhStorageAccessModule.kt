@@ -97,6 +97,10 @@ class YhwhStorageAccessModule : Module() {
       root.release()
     }
 
+    AsyncFunction("countLocalFolder") Coroutine { folderUri: String, showHidden: Boolean ->
+      withContext(Dispatchers.IO) { countLocalFolder(Uri.parse(folderUri), showHidden) }
+    }
+
     AsyncFunction("listFolder") Coroutine { folderUri: String ->
       withContext(Dispatchers.IO) {
         val uri = Uri.parse(folderUri)

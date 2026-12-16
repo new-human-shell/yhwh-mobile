@@ -1,26 +1,26 @@
 # YHWH Mobile
 
-YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. In a folder, the bottom bar offers **~**, **cd**, **history**, **creat**, and **mkdir**. The house icon goes to the device home from any screen. Choose a startup folder in Settings or from a folder's menu to open it directly on launch.
+YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. In a folder, the bottom bar offers **~**, **cd**, **history**, **set**, **creat**, and **mkdir**. Drag the grip on a **cd** bookmark to change its position. The order is saved. The house icon goes to the device home from any screen. Choose a startup folder in Settings or from a folder's menu to open it directly on launch.
 
-In Browse, the **一 十 .. ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder and can be changed with **Set @** in the folder menu. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected item, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
+In Browse, the **一 十 .. ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder. Tap **＠ set** in the bottom bar to mark the current folder, then tap **＠** in the top row to return to it. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected item, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
 
-The top-left button opens a file tree for the current location. **creat** opens a new Markdown file with its title selected. **mkdir** selects the new folder name in the list or drawer where you created it. Both use **Nameless**, then **Nameless 1**, and so on as needed. Tap the body to start writing, or tap a Nameless title later to rename it. Use the file menu to switch views, pin a file, or manage it.
+The top-left button opens a file tree for the current location. **creat** opens a new file with its name selected. Type the full name, such as `Makefile`, `hello.c`, or `notes.md`. No extension is added. **mkdir** selects the new folder name in the list or drawer where you created it. Both use **Nameless**, then **Nameless 1**, and so on as needed. Tap the body to start writing, or tap a Nameless title later to rename it. Use the file menu to switch views, pin a file, or manage it.
 
 Markdown opens in **Live Preview**. Tap a heading, paragraph, or other block to edit its Markdown in place. The top-right view button switches between Live Preview and **Reading view**. Choose **Source mode** in the file menu for whole-file editing and selections. **Save** writes the draft in either editing mode.
 
 Images such as `![[include/photo.jpg]]` display centered. Configure search directories in **Settings → Image paths** using `IMAGE_PATH`, `PREFIX`, and `PREFIXES`. Leave `IMAGE_PATH_IS_RECURSIVE` empty to limit `IMAGE_PATH` searches to the listed directories. **Hey You! Click Me.** in Settings offers to repair a `PREFIX` the app cannot open.
 
-The top bar shows the current folder path. Tap a folder name to jump there, or tap **…** to see earlier folders when the path runs out of room. File names wrap and images and videos show thumbnails by default. You can change both in Settings.
+The top bar shows the current folder path. Tap a folder name to jump there, or tap **…** to see earlier folders when the path runs out of room. File names wrap and images and videos show thumbnails by default. Switch to grid view for tile-sized previews. Each folder shows how many files and folders are directly inside it, following the hidden files setting. You can change both in Settings.
 
 Tap a text file to edit it in **Source mode**. YHWH reads the contents, so extensionless files such as `Makefile` and scripts or TeX with unfamiliar names open the same way. The editor handles files up to 2 MiB and preserves UTF-8, UTF-16, and UTF-32 encodings it recognizes from the byte-order mark or byte pattern. If the file changed on disk, YHWH keeps the draft open for review.
 
 Other files open through Android's app association or the iOS **Open In** menu, with Quick Look when iOS has no associated app. Use **Open in** in the file menu to choose an app, or **View in gallery** to browse nearby images.
 
-Touch and hold a file or folder to select it. The bottom bar offers **Copy**, **Cut**, **Delete**, **Rename**, and **More**. After Copy or Cut, browse to the destination and use the paste bar. **More** includes file properties, bookmarks, and ZIP compression.
+Touch and hold a file or folder for 400 ms to select it. A short pulse confirms the selection on devices with haptics enabled. The bottom bar offers **Copy**, **Cut**, **Delete**, **Rename**, and **More**. After Copy or Cut, browse to the destination and use the paste bar. **More** includes file properties, bookmarks, and ZIP compression.
 
 ## Storage
 
-On Android, open **cd → Filesystem /** to browse from the filesystem root, or **cd → Open path** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. Enable **All files access** in Android settings to use primary shared storage as home. **Choose from Android Files** opens the system picker for document provider folders.
+On Android, use **Filesystem /** in the Browse menu to open the filesystem root, or **Open path** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. Enable **All files access** in Android settings to use primary shared storage as home.
 
 Choose **Open shell path** to give Android's system shell an expression such as `"$PWD/Download"` or `"$(pwd)/Download"`. The shell runs with YHWH's normal app permissions.
 

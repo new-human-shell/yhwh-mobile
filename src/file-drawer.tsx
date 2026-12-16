@@ -2,6 +2,7 @@ import { ArrowUpDown, ChevronDown, ChevronRight, ChevronsUp, FileImage, FilePenL
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-thumbnail';
+import { FolderCount } from './folder-count';
 import type { Entry, Sort } from './files';
 import { isImage, isVideo, listEntries, sortEntries } from './files';
 import { RenameField, type InlineRename } from './rename-field';
@@ -44,7 +45,7 @@ export function FileDrawer({
   const renameScroll = useRef<{ attempts: number; timer?: ReturnType<typeof setTimeout> }>({ attempts: 0 });
   const { visibleIds, onViewableItemsChanged } = useVisibleFileIds();
   const { fontScale } = useWindowDimensions();
-  const rowHeight = Math.max(46, Math.ceil(fontScale * 22 + 8));
+  const rowHeight = Math.max(46, Math.ceil(fontScale * 38 + 8));
   const renameParent = rename?.entry.parent;
 
   useEffect(() => {
@@ -165,7 +166,11 @@ export function FileDrawer({
             </View>
             {editing ? <RenameField label="Folder name" name={entry.name} onFinish={editing.onFinish}
               onDraft={editing.onDraft} style={drawer.nameField} /> :
-              <Text numberOfLines={wrapNames ? undefined : 1} style={drawer.name}>{entry.name}</Text>}
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={wrapNames ? undefined : 1} style={drawer.name}>{entry.name}</Text>
+                {entry.folder && <FolderCount entry={entry} visible={open && visibleIds.has(entry.id)}
+                  revision={revision} showHidden={showHidden} />}
+              </View>}
             {isExpanded && !branches.has(entry.id) && <ActivityIndicator size="small" color={colors.lavender} />}
             {isExpanded && branches.get(entry.id)?.error && <Text style={{ color: colors.danger }}>!</Text>}
           </>;
@@ -225,7 +230,7 @@ const drawer = StyleSheet.create({
   content: { paddingHorizontal: 10, paddingVertical: 10 },
   row: { gap: 7, borderRadius: 9, flexDirection: 'row', alignItems: 'center', paddingRight: 8, paddingVertical: 4 },
   glyph: { width: 25, height: 25, borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  name: { color: colors.text, fontSize: 15, flex: 1 },
+  name: { color: colors.text, fontSize: 15 },
   nameField: { fontSize: 15, flex: 1 },
   empty: { color: colors.muted, padding: 15 },
   tools: {
