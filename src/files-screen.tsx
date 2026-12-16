@@ -1,7 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 import { shareAsync } from 'expo-sharing';
 import {
-  Archive, ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Bookmark, CheckSquare, ChevronLeft,
+  Archive, ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Bookmark, CheckSquare, ChevronLeft, ChevronRight, ChevronUp,
   Clock, Code2, Copy, EllipsisVertical, ExternalLink, Eye, EyeOff, FilePenLine, Folder, FolderInput, FolderOpen,
   FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Shield,
   Info, RefreshCw, Scissors, Search, Settings, Share2, Square, Trash2, TriangleAlert, Type, X,
@@ -1253,9 +1253,9 @@ export function FilesScreen() {
     detail={rootEnabled ? 'On for this session' : 'Requires superuser approval on a rooted device'}
     onPress={toggleRootAccess} />;
   const directoryActions = [
-    { glyph: '一', name: 'Back', onPress: () => stepDirectory('back'), disabled: !trail.back.length },
-    { glyph: '十', name: 'Forward', onPress: () => stepDirectory('forward'), disabled: !trail.forward.length },
-    { glyph: '..', name: 'Parent directory', onPress: openParent, disabled: !folder?.parent },
+    { icon: ChevronLeft, name: 'Back', onPress: () => stepDirectory('back'), disabled: !trail.back.length },
+    { icon: ChevronRight, name: 'Forward', onPress: () => stepDirectory('forward'), disabled: !trail.forward.length },
+    { icon: ChevronUp, name: 'Parent directory', onPress: openParent, disabled: !folder?.parent },
     { glyph: '～', name: 'Home directory', onPress: openHome },
     { glyph: '＠', name: 'Go to working bookmark', hint: trail.anchor?.name, onPress: openAnchor, disabled: !trail.anchor },
     { glyph: '/', name: 'Root directory', onPress: openRoot },
@@ -1311,11 +1311,12 @@ export function FilesScreen() {
             <SearchOption label="Regex" checked={regex} onChange={setRegex} />
           </View>}
           {browsing && !searching && folder && !selection.length && <View style={screen.directoryActions}>
-            {directoryActions.map(({ glyph, name, hint, onPress, disabled }) => <Pressable key={glyph}
+            {directoryActions.map(({ icon: Icon, glyph, name, hint, onPress, disabled }) => <Pressable key={name}
               accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ disabled: busy || !!disabled }}
               accessibilityHint={hint} disabled={busy || disabled} onPress={onPress}
               style={({ pressed }) => [screen.directoryButton, pressed && styles.highlight, (busy || disabled) && styles.disabled]}>
-              <Text style={screen.directoryGlyph}>{glyph}</Text>
+              {Icon ? <Icon size={26} color={colors.text} strokeWidth={2.2} /> :
+                <Text style={screen.directoryGlyph}>{glyph}</Text>}
             </Pressable>)}
           </View>}
           {onWelcome ? <Welcome artwork={prefs.inscriptions} samuel={prefs.samuel}
