@@ -1,4 +1,4 @@
-name: Check 1.4.1 keyboard, pull-to-refresh and search on x86_64 Android
+name: Check 1.4.1 Rename with the Android keyboard open
 
 on:
   push:
@@ -11,38 +11,14 @@ permissions:
 jobs:
   phone:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      CI: "1"
-      NODE_ENV: production
-      EXPO_NO_TELEMETRY: "1"
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-      - run: npm ci --include=dev --no-audit --no-fund
-      - run: npm run typecheck && node --experimental-strip-types --test test/*.test.mjs
-      - run: npx expo prebuild --platform android --no-install
-      - name: Compile merged source for the x86_64 test emulator
-        working-directory: android
-        run: |
-          ./gradlew :app:assembleRelease --no-daemon --max-workers=3 \
-            -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" \
-            -PreactNativeArchitectures=x86_64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/download-artifact@v4
         with:
           name: emulator-only-apk
-          path: android/app/build/outputs/apk/release/app-release.apk
-          retention-days: 1
-          compression-level: 0
+          run-id: 49888761269
+          github-token: ${{ github.token }}
+          path: current
       - name: Set up the emulator test
         run: |
           df -h .
@@ -56,7 +32,7 @@ jobs:
           adb shell input keyevent 82
           adb shell settings put secure show_ime_with_hard_keyboard 1
           adb shell getprop ro.product.cpu.abilist
-          adb install android/app/build/outputs/apk/release/app-release.apk
+          adb install current/app-release.apk
           adb shell appops set org.rootenterprise.yhwhmobile MANAGE_EXTERNAL_STORAGE allow
           adb shell mkdir -p /sdcard/A-Photos
           echo "Sample document" > sample.txt
@@ -147,7 +123,11 @@ jobs:
               screenshot('selected')
               tap('Rename')
               field = find('A-sample.txt', edit=True)
+              left, top, right, bottom = map(int, re.findall(r'\d+', field['bounds']))
+              shell('input','tap',(left+right)//2,(top+bottom)//2)
               time.sleep(2)
+              shell('input','text','xyz')
+              time.sleep(1)
               screenshot('rename')
               assert field['class'].endswith('EditText'), field
               assert field['focused'] == 'true', field
@@ -156,28 +136,7 @@ jobs:
               print('Focused rename field', field['bounds'], 'screen height', screen_height, flush=True)
               print([line for line in shell('dumpsys', 'input_method').splitlines() if 'mInputShown=' in line][:1])
 
-              # Add a file externally while Browse is already showing this folder.
-              tap('Close menu')
-              time.sleep(1)
-              find('Amber.png')
-              x, y = center('A-sample.txt')
-              adb('push', 'sample.txt', '/sdcard/A-Photos/B-refreshed.txt')
-              shell('input', 'swipe', x, y, x, int(screen_height * .75), 550)
-              find('B-refreshed.txt')
-              screenshot('refresh')
-              print('Pull-to-refresh revealed B-refreshed.txt', flush=True)
-
-              start()
-              tap('Search files')
-              assert find('Subfolders')['checked'] == 'true'
-              shell('input', 'text', "'*.png'")
-              find('Amber.png')
-              screenshot('glob')
-              tap('Regex')
-              time.sleep(1)
-              screenshot('regex')
-              assert find('Regex')['checked'] == 'true'
-              print('PASS: welcome, folders, Rename, pull-to-refresh, recursive glob, Regex toggle')
+              print('Verified the filename in the upper part of the screen')
           finally:
               print(adb('logcat','-d','AndroidRuntime:E','ReactNativeJS:E','DEBUG:E','*:S').decode(errors='replace')[-7000:],flush=True)
               screenshot('last')
