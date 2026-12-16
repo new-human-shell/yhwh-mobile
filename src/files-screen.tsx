@@ -696,11 +696,13 @@ export function FilesScreen() {
     setDrawer(false);
   }
 
-  async function showGallery(entry: Entry, listedSiblings?: Entry[]) {
-    const siblings = listedSiblings ?? (entry.parent ? await listEntries(entry.parent).catch(() => [entry]) : [entry]);
-    const images = sortEntries(siblings.filter(item => isImage(item) &&
-      (item.id === entry.id || visible(item, prefs.hidden))), prefs.sort, prefs.ascending);
-    if (!images.some(image => image.id === entry.id)) images.unshift(entry);
+  async function showGallery(entry: Entry) {
+    // Search, history and the drawer may open a file outside the current Browse directory.
+    // Always use its actual parent, never a filtered search result.
+    const siblings = entry.parent ? await listEntries(entry.parent) : [entry];
+    const images = sortEntries(
+      [entry, ...siblings.filter(item => item.id !== entry.id && isImage(item) && visible(item, prefs.hidden))],
+      prefs.sort, prefs.ascending, pinIds);
     leaveSearch();
     setDrawer(false);
     setGallery({ images, initialId: entry.id });
@@ -710,6 +712,8 @@ export function FilesScreen() {
   async function openResolvedEntry(entry: Entry) {
     if (entry.folder) {
       goTo(entry);
+    } else if (isImage(entry)) {
+      await showGallery(entry);
     } else if (tabDocument?.entry.id === entry.id) {
       if (section === 'Browse') setAtWelcome(false);
       updateDocument({ parked: false });
@@ -1146,8 +1150,7 @@ export function FilesScreen() {
           setMoreOpen(false);
           closeMenuThen(() => void run(async () => {
             const entry = await resolveEntry(item);
-            const nearby = entry.parent?.uri === folder?.uri ? currentListing?.items : undefined;
-            await showGallery(entry, nearby);
+            await showGallery(entry);
           }));
         }} />}
       </>}

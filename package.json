@@ -1,6 +1,6 @@
 {
   "name": "yhwh-mobile",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "main": "index.ts",
   "dependencies": {
     "@expo/ui": "~58.1.1",

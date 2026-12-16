@@ -105,6 +105,7 @@ export function Gallery({ images, initialId, wrapNames, onClose, onMore }: {
         {selected && width > 0 && height > 0 ? (
           <FlatList ref={pages} key={width} data={images} keyExtractor={entry => entry.id}
             horizontal pagingEnabled showsHorizontalScrollIndicator={false} bounces={false}
+            extraData={selectedId}
             initialScrollIndex={selectedIndex} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3}
             getItemLayout={(_, index) => ({ index, length: width, offset: index * width })}
             onViewableItemsChanged={onVisiblePage} viewabilityConfig={visiblePage}
@@ -119,6 +120,7 @@ export function Gallery({ images, initialId, wrapNames, onClose, onMore }: {
         <View style={gallery.footer}>
           <FlatList ref={thumbnails} data={images} keyExtractor={entry => entry.id}
             horizontal showsHorizontalScrollIndicator={false} style={gallery.strip}
+            extraData={selectedId} initialScrollIndex={selectedIndex}
             contentContainerStyle={gallery.stripContent}
             getItemLayout={(_, index) => ({ index, length: thumbnailStride, offset: stripPadding + index * thumbnailStride })}
             renderItem={({ item, index }) => {
@@ -152,7 +154,7 @@ const gallery = StyleSheet.create({
   unavailable: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.rail },
   empty: { textAlign: 'center' },
   footer: { gap: 7, paddingTop: 9, paddingBottom: 12 },
-  strip: { flexGrow: 0 },
+  strip: { flexGrow: 0, height: thumbnailSize },
   stripContent: { paddingStart: stripPadding, paddingEnd: 4 },
   thumbnail: {
     width: thumbnailSize, height: thumbnailSize, marginEnd: 8, borderWidth: 2, borderRadius: 9,
