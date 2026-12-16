@@ -1,6 +1,6 @@
 # YHWH Mobile
 
-YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. Welcome and Browse share the same bottom bar with **~**, **cd**, **history**, **set**, **creat**, and **mkdir**. Drag the grip on a **cd** bookmark to change its position. The order is saved. Use **Remove bookmark** to forget a shortcut. The **cd** menu and selection bar leave out **Delete**. Use **history → Clear history** to clear the visible list of recent files. The house icon goes to the device home from any screen. Choose a startup folder in Settings or from a folder's menu to open it directly on launch. On Welcome, **set**, **creat**, **mkdir** and search use that folder, or Home by default.
+YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. Welcome and Browse share the same bottom bar with **~**, **cd**, **history**, **set**, and **+ New**. Tap **+ New** to choose **creat** or **mkdir**. Drag the grip on a **cd** bookmark to change its position. The order is saved. Use **Remove bookmark** to forget a shortcut. The **cd** menu and selection bar leave out **Delete**. Use **history → Clear history** to clear the visible list of recent files. The house icon goes to the device home from any screen. Choose a startup folder in Settings or from a folder's menu to open it directly on launch. On Welcome, **set**, **creat**, **mkdir** and search use that folder, or Home by default.
 
 In Browse, the **＜ ＞ ∧ ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder. Tap **＠ set** in the bottom bar to mark the current folder, then tap **＠** in the top row to return to it. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected item, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
 
@@ -26,7 +26,7 @@ Touch and hold a file or folder for 400 ms to select it. A short pulse confirms 
 
 ## Storage
 
-On Android, tap **/** above the file list to open the filesystem root, or press **Ctrl+L** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. Enable **All files access** in Android settings to use primary shared storage as home.
+On Android, tap **/** above the file list to open the filesystem root, or press **Ctrl+L** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. When **All files access** is missing, YHWH asks for it at startup. Allow access in Android settings and return to the app. If you declined, tap **Retry** to reopen the request.
 
 Choose **Open shell path** to give Android's system shell an expression such as `"$PWD/Download"` or `"$(pwd)/Download"`. The shell runs with YHWH's normal app permissions.
 
