@@ -11,9 +11,11 @@ Use the same file-open route for Browse, the drawer, recents, search, paths,
 and the keyboard. Read bounded bytes from the original file to decide if it
 can use the text editor. Do not require a text filename or MIME allowlist.
 Default plain text to Source and compare its saved bytes before writing a
-draft in its original encoding. Send other files to Android's associated app
-or iOS Open In, with Quick Look as the iOS fallback. Keep the image gallery
-as an explicit file action.
+draft in its original encoding. Open image files in the swipeable gallery by
+default from every file-open route. Include all images in the file's parent directory, respect the current
+sort and hidden-file setting, and keep the tappable thumbnail strip visible.
+Keep explicit Open in available for images. Send other non-text files to
+Android's associated app or iOS Open In, with Quick Look as the iOS fallback.
 
 Keep note-relative images working independently of the configured search
 roots. Read the image environment from the platform and let the Image paths

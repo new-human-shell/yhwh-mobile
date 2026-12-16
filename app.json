@@ -3,14 +3,14 @@
     "name": "YHWH",
     "slug": "yhwh-mobile",
     "owner": "notarealdeveloper",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "scheme": "yhwh-mobile",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "org.rootenterprise.yhwhmobile",
       "supportsTablet": true,
-      "buildNumber": "6"
+      "buildNumber": "7"
     },
     "android": {
       "package": "org.rootenterprise.yhwhmobile",
@@ -22,7 +22,7 @@
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ],
-      "versionCode": 6,
+      "versionCode": 7,
       "permissions": [
         "android.permission.MANAGE_EXTERNAL_STORAGE"
       ]
