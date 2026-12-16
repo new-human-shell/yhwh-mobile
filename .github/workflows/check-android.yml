@@ -34,11 +34,19 @@ jobs:
             sudo chmod g+rw /dev/kvm
           fi
           cat > test-phone.sh <<'TEST'
-          set -euo pipefail
+          set -eu
           adb shell svc power stayon true
           adb shell input keyevent 82
           adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb shell getprop ro.product.cpu.abilist
           adb install previous/yhwh-mobile.apk
+          adb shell appops set org.rootenterprise.yhwhmobile MANAGE_EXTERNAL_STORAGE allow
+          adb shell am start -W -n org.rootenterprise.yhwhmobile/.MainActivity
+          sleep 7
+          adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' || true
+          adb logcat -d AndroidRuntime:E ReactNativeJS:E DEBUG:E '*:S' | tail -45
+          adb shell am force-stop org.rootenterprise.yhwhmobile
+          adb logcat -c
           adb install -r current/yhwh-mobile.apk
           adb shell appops set org.rootenterprise.yhwhmobile MANAGE_EXTERNAL_STORAGE allow
           adb shell mkdir -p /sdcard/A-Photos
@@ -103,7 +111,12 @@ jobs:
           def start():
               package = 'org.rootenterprise.yhwhmobile'
               shell('am', 'force-stop', package)
-              shell('am', 'start', '-W', '-n', package+'/.MainActivity')
+              print(shell('am', 'start', '-W', '-n', package+'/.MainActivity'),flush=True)
+              time.sleep(6)
+              print([line for line in shell('dumpsys','window').splitlines() if 'mCurrentFocus' in line or 'mFocusedApp' in line],flush=True)
+              print(adb('logcat','-d','AndroidRuntime:E','ReactNativeJS:E','DEBUG:E','*:S').decode(errors='replace')[-4500:],flush=True)
+              if not shell('pidof', package):
+                  raise RuntimeError('No app process')
               find('New', 10)
 
 
@@ -155,6 +168,7 @@ jobs:
               assert find('Regex')['checked'] == 'true'
               print('PASS: welcome, folders, Rename, pull-to-refresh, recursive glob, Regex toggle')
           finally:
+              print(adb('logcat','-d','AndroidRuntime:E','ReactNativeJS:E','DEBUG:E','*:S').decode(errors='replace')[-7000:],flush=True)
               screenshot('last')
               shell('uiautomator', 'dump', '/data/local/tmp/view.xml')
               Path('screens/last.xml').write_bytes(adb('exec-out', 'cat', '/data/local/tmp/view.xml'))
