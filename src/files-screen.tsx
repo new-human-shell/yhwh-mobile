@@ -6,7 +6,7 @@ import {
   FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Shield,
   Info, RefreshCw, Scissors, Search, Settings, Share2, Square, Trash2, TriangleAlert, Type, X,
 } from 'lucide-react-native';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable,
   StyleSheet, Text, TextInput, useWindowDimensions, View,
@@ -332,7 +332,7 @@ export function FilesScreen() {
   const contentStyle = useAnimatedStyle(() => ({ transform: [{ translateX: progress.get() * drawerWidth }] }));
   const drawerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: (progress.get() - 1) * drawerWidth }] }));
 
-  function refresh() { setRevision(value => value + 1); }
+  const refresh = useCallback(() => setRevision(value => value + 1), []);
 
   function setPreference(update: Partial<Preferences>) {
     setSaved(state => ({ ...state, preferences: { ...state.preferences, ...update } }));
@@ -1320,7 +1320,7 @@ export function FilesScreen() {
             </Pressable>)}
           </View>}
           {onWelcome ? <Welcome artwork={prefs.inscriptions} samuel={prefs.samuel}
-            onPlaces={() => openCollection('Places')} onHome={openHome} /> : showList ? (
+            onPlaces={() => openCollection('Places')} onHome={openHome} onRefresh={refresh} /> : showList ? (
             <>
               {section === 'Browse' && folder && (
                 <View style={screen.listHeader}>
@@ -1431,7 +1431,7 @@ export function FilesScreen() {
               sort={prefs.sort} ascending={prefs.ascending} showHidden={prefs.hidden}
               thumbnails={prefs.thumbnails} folderThumbnails={prefs.folderThumbnails} wrapNames={prefs.wrapNames}
               rename={editName?.surface === 'drawer' ? inlineRename : undefined}
-              onOpenFile={entry => openEntry(entry, true)}
+              onRefresh={refresh} onOpenFile={entry => openEntry(entry, true)}
               onNewFile={target => makeNew('file', 'drawer', target)}
               onNewFolder={target => makeNew('folder', 'drawer', target)}
               onSettings={() => setMenu({ type: 'settings' })} onSort={() => setMenu({ type: 'sort' })} />
@@ -1542,7 +1542,7 @@ export function FilesScreen() {
             onPress={() => setPreference({ thumbnails: !prefs.thumbnails })} />
           <RowAction icon={Folder} label="Folder thumbnails" detail={prefs.folderThumbnails ? 'Shown' : 'Hidden'}
             onPress={() => setPreference({ folderThumbnails: !prefs.folderThumbnails })} />
-          <RowAction icon={Type} label="filenames: wrap full vs appreviate" detail={prefs.wrapNames ? 'Wrap full' : 'Appreviate'}
+          <RowAction icon={Type} label="Filenames: wrap full vs abbreviate" detail={prefs.wrapNames ? 'Wrap full' : 'Abbreviate'}
             onPress={() => setPreference({ wrapNames: !prefs.wrapNames })} />
           <RowAction icon={Eye} label="Hidden files" detail={prefs.hidden ? 'Shown' : 'Hidden'}
             onPress={() => setPreference({ hidden: !prefs.hidden })} />

@@ -5,6 +5,7 @@ import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-th
 import { FolderCount, FolderDetails } from './folder-count';
 import type { Entry, Sort } from './files';
 import { isImage, isVideo, listEntries, sortEntries } from './files';
+import { PullToRefresh } from './pull-to-refresh';
 import { RenameField, type InlineRename } from './rename-field';
 import { colors, IconButton } from './ui';
 
@@ -16,7 +17,7 @@ const noChildren: Entry[] = [];
 
 export function FileDrawer({
   root, open, selected, revision, sort, ascending, showHidden, thumbnails, folderThumbnails, wrapNames, rename,
-  onOpenFile, onNewFile, onNewFolder, onSettings, onSort,
+  onOpenFile, onNewFile, onNewFolder, onSettings, onSort, onRefresh,
 }: {
   root: Entry;
   open: boolean;
@@ -34,6 +35,7 @@ export function FileDrawer({
   onNewFolder: (folder?: Entry) => void;
   onSettings: () => void;
   onSort: () => void;
+  onRefresh: () => void;
 }) {
   const [expanded, setExpanded] = useState(() => new Set<string>());
   const requests = useMemo<BranchRequests>(() => ({ pending: new Set(), current: true }), [root.uri, revision]);
@@ -131,7 +133,8 @@ export function FileDrawer({
           <Text numberOfLines={wrapNames ? undefined : 1} style={drawer.hint}>{creationFolder?.name ?? root.name}</Text>
         </View>
       </View>
-      <FlatList ref={listRef} data={rows} keyExtractor={({ entry }) => entry.id}
+      <PullToRefresh onRefresh={onRefresh} loading={open && !branches.has(root.id)}>
+        {scroll => <FlatList {...scroll} ref={listRef} data={rows} keyExtractor={({ entry }) => entry.id}
         onLayout={() => { if (open && renamingIndex >= 0) scrollToName(renamingIndex); }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={drawer.content}
@@ -207,7 +210,8 @@ export function FileDrawer({
             </Pressable>
           );
         }}
-      />
+      />}
+      </PullToRefresh>
       <View style={drawer.tools}>
         <IconButton icon={FilePenLine} label="New file" onPress={() => onNewFile(creationFolder)} />
         <IconButton icon={FolderPlus} label="New folder" onPress={() => onNewFolder(creationFolder)} />
