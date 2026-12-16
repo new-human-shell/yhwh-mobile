@@ -1,4 +1,3 @@
-import { getDocumentAsync } from 'expo-document-picker';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import { PermissionsAndroid, Platform } from 'react-native';
@@ -665,32 +664,6 @@ export async function moveEntry(entry: Entry, folder: Entry): Promise<Entry> {
     return makeEntry(source, folder, entry.name);
   }
   return removeOriginal(entry, await copyEntry(entry, folder));
-}
-
-function availableName(name: string, used: Set<string>): string {
-  if (!used.has(name)) return name;
-  const dot = name.lastIndexOf('.');
-  const stem = dot > 0 ? name.slice(0, dot) : name;
-  const suffix = dot > 0 ? name.slice(dot) : '';
-  let attempt = 2;
-  while (used.has(`${stem} (${attempt})${suffix}`)) attempt += 1;
-  return `${stem} (${attempt})${suffix}`;
-}
-
-export async function importFiles(folder: Entry): Promise<Entry[]> {
-  const result = await getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
-  if (result.canceled) return [];
-  const existing = new Set((await listEntries(folder)).map(item => item.name));
-  const imported: Entry[] = [];
-  for (const asset of result.assets) {
-    const name = availableName(asset.name, existing);
-    validateName(name, folder);
-    const entry = await saveChildFile(folder, name, asset.mimeType ?? mimeFor(name),
-      target => copyFileContents(asset.uri, target.uri));
-    imported.push(entry);
-    existing.add(entry.name);
-  }
-  return imported;
 }
 
 export async function uriForSharing(entry: Entry): Promise<string> {
