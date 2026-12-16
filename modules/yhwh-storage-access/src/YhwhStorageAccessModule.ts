@@ -21,7 +21,7 @@ type StorageAccessModule = {
   createSharedChild?(parentUri: string, name: string, directory: boolean): string;
   pickFolder?(): Promise<FolderGrant | null>;
   restoreFolder?(bookmark: string): Promise<FolderGrant | null>;
-  countLocalFolder?(folderUri: string, showHidden: boolean): Promise<number>;
+  localFolderSummary?(folderUri: string, showHidden: boolean, extensions: string[]): Promise<{ count: number; cover?: ListedEntry }>;
   listFolder?(folderUri: string): Promise<ListedEntry[] | null>;
   statPath?(uri: string): Promise<ListedEntry>;
   canonicalPath?(uri: string): Promise<string>;

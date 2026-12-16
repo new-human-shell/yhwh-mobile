@@ -2,7 +2,10 @@ import { Image } from 'expo-image';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 
-export function Welcome({ artwork, samuel, onPlaces, onHome }: {
+import { PullToRefresh } from './pull-to-refresh';
+
+export function Welcome({ artwork, samuel, onPlaces, onHome, onRefresh }: {
+  onRefresh: () => void;
   artwork: boolean;
   samuel: boolean;
   onPlaces: () => void;
@@ -25,7 +28,8 @@ export function Welcome({ artwork, samuel, onPlaces, onHome }: {
             contentPosition="bottom right" />
         </View>
       )}
-      <ScrollView contentContainerStyle={welcome.content} showsVerticalScrollIndicator={false}>
+      <PullToRefresh onRefresh={onRefresh}>
+        {scroll => <ScrollView {...scroll} contentContainerStyle={welcome.content} showsVerticalScrollIndicator={false}>
         <View style={welcome.marks} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <Image source={require('../assets/welcome-ld.png')} style={welcome.ld} contentFit="contain" />
           <Image source={require('../assets/welcome-yhwh.png')} style={welcome.yhwh} contentFit="contain" />
@@ -45,7 +49,8 @@ export function Welcome({ artwork, samuel, onPlaces, onHome }: {
         </View>
         <Text style={welcome.greeting}>Ah! There you are.</Text>
         <Text style={welcome.greeting}>Hey Abe, can I stay with you for a bit?</Text>
-      </ScrollView>
+        </ScrollView>}
+      </PullToRefresh>
     </View>
   );
 }

@@ -1,9 +1,11 @@
-import { getDocumentAsync } from 'expo-document-picker';
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 import { PermissionsAndroid, Platform } from 'react-native';
 import storageAccess, { type FolderGrant, type ListedEntry } from '../modules/yhwh-storage-access/src/YhwhStorageAccessModule';
+import { summarizeChildren, type FolderSummary } from './folder-summary';
 import { decodeTextFile, encodeTextFile, isPdfBytes, type TextEncoding } from './text-file';
+
+export type { FolderSummary };
 
 export type Entry = {
   id: string;
@@ -61,6 +63,7 @@ const videoTypes = new Map(Object.entries({
   ogv: 'video/ogg',
   webm: 'video/webm',
 }));
+const previewExtensions = [...imageTypes.keys(), ...videoTypes.keys()];
 const names = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 const markdownName = /\.(?:md|markdown|mdown)$/i;
 
@@ -296,12 +299,19 @@ async function pickGrantedFolder(): Promise<Entry | null> {
 }
 
 export async function countFolderItems(folder: Entry, showHidden: boolean): Promise<number> {
+  return (await folderSummary(folder, showHidden, false)).count;
+}
+
+export async function folderSummary(folder: Entry, showHidden: boolean, wantCover: boolean): Promise<FolderSummary> {
   if (!folder.folder) throw new Error(`${folder.name} is a file.`);
-  if (folder.uri.startsWith('file://') && storageAccess?.countLocalFolder) {
-    return storageAccess.countLocalFolder(folder.uri, showHidden);
+  if (folder.uri.startsWith('file://') && storageAccess?.localFolderSummary) {
+    const { count, cover } = await storageAccess.localFolderSummary(folder.uri, showHidden, wantCover ? previewExtensions : []);
+    return cover ? { count, cover: listedEntry(cover, folder) } : { count };
   }
-  const children = await listEntries(folder);
-  return showHidden ? children.length : children.filter(child => !child.name.startsWith('.')).length;
+  const previewable = wantCover && !isRootEntry(folder)
+    ? (child: Entry) => isImage(child) || (!!storageAccess?.videoThumbnail && isVideo(child))
+    : undefined;
+  return summarizeChildren(await listEntries(folder), showHidden, previewable);
 }
 
 export async function listEntries(folder: Entry): Promise<Entry[]> {
@@ -392,38 +402,6 @@ export function sortEntries(entries: Entry[], sort: Sort, ascending = sort === '
     if (sort === 'name') return direction * names.compare(left.name, right.name);
     return direction * ((left[property] ?? 0) - (right[property] ?? 0)) || names.compare(left.name, right.name);
   });
-}
-
-export async function searchEntries(folder: Entry, query: string, signal?: AbortSignal): Promise<Entry[]> {
-  const needle = query.trim().toLocaleLowerCase();
-  if (!needle) return [];
-  const pending = [folder];
-  const results: Entry[] = [];
-  const visited = new Set<string>();
-  let scanned = 0;
-  for (let index = 0; index < pending.length; index += 1) {
-    if (signal?.aborted) return [];
-    const next = pending[index];
-    if (visited.has(next.id)) continue;
-    visited.add(next.id);
-    if (index % 16 === 0) await new Promise(resolve => setTimeout(resolve, 0));
-
-    let children: Entry[];
-    try {
-      children = await listEntries(next);
-    } catch (error) {
-      if (next === folder) throw error;
-      continue;
-    }
-    if (signal?.aborted) return [];
-    for (const child of children) {
-      if (child.name.toLocaleLowerCase().includes(needle)) results.push(child);
-      if (child.folder && !child.symlink) pending.push(child);
-      scanned += 1;
-      if (scanned >= 20_000 || results.length >= 1_000) return results;
-    }
-  }
-  return results;
 }
 
 function validateName(name: string, folder: Entry): void {
@@ -686,32 +664,6 @@ export async function moveEntry(entry: Entry, folder: Entry): Promise<Entry> {
     return makeEntry(source, folder, entry.name);
   }
   return removeOriginal(entry, await copyEntry(entry, folder));
-}
-
-function availableName(name: string, used: Set<string>): string {
-  if (!used.has(name)) return name;
-  const dot = name.lastIndexOf('.');
-  const stem = dot > 0 ? name.slice(0, dot) : name;
-  const suffix = dot > 0 ? name.slice(dot) : '';
-  let attempt = 2;
-  while (used.has(`${stem} (${attempt})${suffix}`)) attempt += 1;
-  return `${stem} (${attempt})${suffix}`;
-}
-
-export async function importFiles(folder: Entry): Promise<Entry[]> {
-  const result = await getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
-  if (result.canceled) return [];
-  const existing = new Set((await listEntries(folder)).map(item => item.name));
-  const imported: Entry[] = [];
-  for (const asset of result.assets) {
-    const name = availableName(asset.name, existing);
-    validateName(name, folder);
-    const entry = await saveChildFile(folder, name, asset.mimeType ?? mimeFor(name),
-      target => copyFileContents(asset.uri, target.uri));
-    imported.push(entry);
-    existing.add(entry.name);
-  }
-  return imported;
 }
 
 export async function uriForSharing(entry: Entry): Promise<string> {

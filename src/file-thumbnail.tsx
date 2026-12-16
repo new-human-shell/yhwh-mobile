@@ -1,9 +1,10 @@
 import { Image } from 'expo-image';
-import { Play } from 'lucide-react-native';
+import { Folder, Play } from 'lucide-react-native';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View, type ListViewToken } from 'react-native';
 import storageAccess from '../modules/yhwh-storage-access/src/YhwhStorageAccessModule';
 import { isImage, isRootEntry, isVideo, type Entry } from './files';
+import { colors } from './ui';
 
 type FrameListener = (uri: string | null) => void;
 type FrameRequest = { key: string; uri: string; listeners: Set<FrameListener> };
@@ -64,16 +65,18 @@ export function useVisibleFileIds() {
   return { visibleIds, onViewableItemsChanged };
 }
 
-export function FileThumbnail({ entry, enabled, size, children }: {
-  entry: Entry; enabled: boolean; size: ThumbnailSize; children: ReactNode;
+export function FileThumbnail({ entry, cover, enabled, size, children }: {
+  entry: Entry; cover?: Entry; enabled: boolean; size: ThumbnailSize; children: ReactNode;
 }) {
-  if (!enabled || isRootEntry(entry) || (!isImage(entry) && !isVideo(entry))) return children;
-  const version = JSON.stringify([entry.uri, entry.modified, entry.size]);
-  return <Preview key={version} uri={entry.uri} version={version} video={isVideo(entry)} size={size}>{children}</Preview>;
+  const media = entry.folder ? cover : entry;
+  if (!enabled || !media || isRootEntry(media) || (!isImage(media) && !isVideo(media))) return children;
+  const version = JSON.stringify([media.uri, media.modified, media.size]);
+  return <Preview key={version} uri={media.uri} version={version}
+    video={isVideo(media)} folder={entry.folder} size={size}>{children}</Preview>;
 }
 
-function Preview({ uri, version, video, size, children }: {
-  uri: string; version: string; video: boolean; size: ThumbnailSize; children: ReactNode;
+function Preview({ uri, version, video, folder, size, children }: {
+  uri: string; version: string; video: boolean; folder: boolean; size: ThumbnailSize; children: ReactNode;
 }) {
   const [frame, setFrame] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -88,13 +91,21 @@ function Preview({ uri, version, video, size, children }: {
     {source && !failed && <Image source={{ uri: source, cacheKey: version }} style={StyleSheet.absoluteFill}
       accessible={false} contentFit="cover" autoplay={false} enforceEarlyResizing cachePolicy="memory"
       recyclingKey={version} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
-    {video && loaded && !failed && <View style={thumbnail.play} pointerEvents="none">
+    {folder && loaded && !failed && <View pointerEvents="none"
+      style={[thumbnail.folder, size === 'tile' && thumbnail.tileFolder]}>
+      <Folder size={size === 'tile' ? 22 : size > 30 ? 14 : 10} color={colors.gold} fill={colors.gold} />
+    </View>}
+    {!folder && video && loaded && !failed && <View style={thumbnail.play} pointerEvents="none">
       <Play size={size === 'tile' ? 22 : size > 30 ? 15 : 10} color="#fff" fill="#fff" />
     </View>}
   </>;
 }
 
 const thumbnail = StyleSheet.create({
+  folder: {
+    position: 'absolute', bottom: 0, left: 0, backgroundColor: '#271e18e6', borderTopRightRadius: 6, padding: 2,
+  },
+  tileFolder: { padding: 6, borderTopRightRadius: 11 },
   play: {
     position: 'absolute', backgroundColor: '#0009', padding: 3, borderRadius: 12,
     alignItems: 'center', justifyContent: 'center',

@@ -7,7 +7,7 @@ export function SelectionToolbar({ count, onCopy, onCut, onDelete, onRename, onM
   count: number;
   onCopy: () => void;
   onCut: () => void;
-  onDelete: () => void;
+  onDelete?: () => void;
   onRename: () => void;
   onMore: () => void;
   moreOpen: boolean;
@@ -15,7 +15,7 @@ export function SelectionToolbar({ count, onCopy, onCut, onDelete, onRename, onM
   const actions: { label: string; icon: LucideIcon; run: () => void; disabled?: boolean }[] = [
     { label: 'Copy', icon: Copy, run: onCopy },
     { label: 'Cut', icon: Scissors, run: onCut },
-    { label: 'Delete', icon: Trash2, run: onDelete },
+    ...(onDelete ? [{ label: 'Delete', icon: Trash2, run: onDelete }] : []),
     { label: 'Rename', icon: Pencil, run: onRename, disabled: count !== 1 },
     { label: 'More', icon: EllipsisVertical, run: onMore },
   ];

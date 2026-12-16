@@ -1,8 +1,8 @@
 # YHWH Mobile
 
-YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. In a folder, the bottom bar offers **~**, **cd**, **history**, **set**, **creat**, and **mkdir**. Drag the grip on a **cd** bookmark to change its position. The order is saved. The house icon goes to the device home from any screen. Choose a startup folder in Settings or from a folder's menu to open it directly on launch.
+YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. Welcome and Browse share the same bottom bar with **~**, **cd**, **history**, **set**, and **+ New**. Tap **+ New** to choose **creat** or **mkdir**. Drag the grip on a **cd** bookmark to change its position. The order is saved. Use **Remove bookmark** to forget a shortcut. The **cd** menu and selection bar leave out **Delete**. Use **history → Clear history** to clear the visible list of recent files. The house icon goes to the device home from any screen. Choose a startup folder in Settings or from a folder's menu to open it directly on launch. On Welcome, **set**, **creat**, **mkdir** and search use that folder, or Home by default.
 
-In Browse, the **一 十 .. ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder. Tap **＠ set** in the bottom bar to mark the current folder, then tap **＠** in the top row to return to it. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected item, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
+In Browse, the **＜ ＞ ∧ ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder. Tap **＠ set** in the bottom bar to mark the current folder, then tap **＠** in the top row to return to it. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected item, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
 
 The top-left button opens **~/bin**. Tap **+** to name a command, choose Copy or Move, enter a pattern like `*.jpg`, and pick the source and destination folders. Tap a saved command to preview the matches and confirm the transfer. Hold and drag to reorder commands. The **Files** tab opens the file tree.
 
@@ -14,7 +14,9 @@ Markdown opens in **Live Preview**. Tap a heading, paragraph, or other block to 
 
 Images such as `![[include/photo.jpg]]` display centered. Configure search directories in **Settings → Image paths** using `IMAGE_PATH`, `PREFIX`, and `PREFIXES`. Leave `IMAGE_PATH_IS_RECURSIVE` empty to limit `IMAGE_PATH` searches to the listed directories. **Hey You! Click Me.** in Settings offers to repair a `PREFIX` the app cannot open.
 
-The top bar shows the current folder path. Tap a folder name to jump there, or tap **…** to see earlier folders when the path runs out of room. File names wrap and images and videos show thumbnails by default. Switch to grid view for tile-sized previews. Each folder shows how many files and folders are directly inside it, following the hidden files setting. You can change both in Settings.
+The top bar shows the current folder path. Pull down at the top of the file list or tree and release to refresh. Tap a folder name to jump there, or tap **…** to see earlier folders when the path runs out of room. File names wrap and images and videos show thumbnails by default. Switch to grid view for tile-sized previews. Each folder shows how many files and folders are directly inside it, following the hidden files setting. **Settings → Folder thumbnails** is on by default. A folder shows the first eligible image or video by filename directly inside it, with a small folder badge. Empty folders keep the folder icon. File thumbnails and folder thumbnails have separate switches.
+
+Tap the magnifying glass to search filenames in the current folder and its subfolders. Enter a fragment like `photo` or a glob like `*.jpg` or `IMG_??[0-9].png`. Check **Regex** for a regular expression such as `^IMG_.*\.(jpg|png)$`. Searches ignore case. Uncheck **Subfolders** to stay in the current folder. Each new search starts with Subfolders on and Regex off. If more than 1,000 names match, narrow the query to see more specific results.
 
 Tap a text file to edit it in **Source mode**. YHWH reads the contents, so extensionless files such as `Makefile` and scripts or TeX with unfamiliar names open the same way. The editor handles files up to 2 MiB and preserves UTF-8, UTF-16, and UTF-32 encodings it recognizes from the byte-order mark or byte pattern. If the file changed on disk, YHWH keeps the draft open for review.
 
@@ -24,11 +26,11 @@ Touch and hold a file or folder for 400 ms to select it. A short pulse confirms 
 
 ## Storage
 
-On Android, use **Filesystem /** in the Browse menu to open the filesystem root, or **Open path** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. Enable **All files access** in Android settings to use primary shared storage as home.
+On Android, tap **/** above the file list to open the filesystem root, or press **Ctrl+L** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. When **All files access** is missing, YHWH asks for it at startup. Allow access in Android settings and return to the app. If you declined, tap **Retry** to reopen the request.
 
 Choose **Open shell path** to give Android's system shell an expression such as `"$PWD/Download"` or `"$(pwd)/Download"`. The shell runs with YHWH's normal app permissions.
 
-On a rooted Android device, tap **Enable root access** in **Open path** or **Settings** and approve YHWH in your superuser manager. **Filesystem /** and **Open path** then use your root session for browsing and file operations. Turn it off in Settings or the path dialog. Enable it again after restarting the app.
+On a rooted Android device, tap **Enable root access** in **Open path** or **Settings** and approve YHWH in your superuser manager. **/** and **Open path** then use your root session for browsing and file operations. Turn it off in Settings or the path dialog. Enable it again after restarting the app.
 
 On iOS, choose a home folder in Files and use **cd → Add a device folder** to add more locations. YHWH remembers each grant when the provider supports bookmarks.
 
