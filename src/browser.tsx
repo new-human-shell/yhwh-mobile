@@ -9,6 +9,7 @@ import { FolderCount, FolderDetails } from './folder-count';
 import type { Entry } from './files';
 import { hasTextMime, isImage, isVideo } from './files';
 import { confirmLongPress, longPressDelay } from './long-press';
+import { PullToRefresh } from './pull-to-refresh';
 import { RenameField, type InlineRename } from './rename-field';
 import { colors, IconButton, styles } from './ui';
 
@@ -144,15 +145,17 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
   if (onReorder) {
     return <GestureHandlerRootView style={{ flex: 1 }}>
       <ReorderableList {...common} dragEnabled={!selection.size && displayed.length > 1}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh}
+          colors={[colors.lavender]} progressBackgroundColor={colors.panel} tintColor={colors.lavender} />}
         animationDuration={reducedMotion ? 0 : 150}
         cellAnimations={{ transform: [], opacity: 1, backgroundColor: colors.raised }}
         onReorder={({ from, to }) => onReorder(from, to)} />
     </GestureHandlerRootView>;
   }
 
-  return <FlatList {...common} ref={listRef} key={`${list}:${folderId ?? ''}:${columns}`}
-    numColumns={columns}
-    refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh} tintColor={colors.lavender} />} />;
+  return <PullToRefresh key={`${list}:${folderId ?? ''}:${columns}`} loading={loading} onRefresh={onRefresh}>
+    {scroll => <FlatList {...common} {...scroll} ref={listRef} numColumns={columns} />}
+  </PullToRefresh>;
 }
 
 const file = StyleSheet.create({
