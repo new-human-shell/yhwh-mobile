@@ -1,7 +1,6 @@
-import * as Haptics from 'expo-haptics';
 import { Archive, CheckCircle2, Circle, File, FileCode, FileImage, FileMusic, FileText, FileVideo, Folder, GripVertical, MoreVertical } from 'lucide-react-native';
 import { useLayoutEffect, useRef } from 'react';
-import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import ReorderableList, { useReorderableDrag } from 'react-native-reorderable-list';
@@ -9,6 +8,7 @@ import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-th
 import { FolderCount } from './folder-count';
 import type { Entry } from './files';
 import { hasTextMime, isImage, isVideo } from './files';
+import { confirmLongPress, longPressDelay } from './long-press';
 import { RenameField, type InlineRename } from './rename-field';
 import { colors, IconButton, styles } from './ui';
 
@@ -27,13 +27,6 @@ function sizeLabel(size: number | null) {
   if (size < 1024) return size + ' B';
   if (size < 1024 * 1024) return (size / 1024).toFixed(1) + ' KB';
   return (size / (1024 * 1024)).toFixed(1) + ' MB';
-}
-
-function confirmLongPress() {
-  const pulse = Platform.OS === 'android'
-    ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press)
-    : Haptics.selectionAsync();
-  void pulse.catch(() => {}); // Haptics are optional and must never block selection.
 }
 
 type Move = (from: number, to: number) => void;
@@ -123,7 +116,7 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
           <Pressable accessibilityRole="button" accessibilityLabel={item.name}
             testID={item.folder ? 'directory-entry:' + item.id : undefined}
             accessibilityState={{ selected: checked }} onPress={() => selection.size ? onSelect(item) : onPress(item)}
-            delayLongPress={400} onLongPress={() => { confirmLongPress(); onSelect(item); }}
+            delayLongPress={longPressDelay} onLongPress={() => { confirmLongPress(); onSelect(item); }}
             style={({ pressed }) => [...targetStyle, pressed && styles.highlight]}>
             {itemContent}
           </Pressable>

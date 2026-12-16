@@ -1,6 +1,6 @@
-// cd can hide bookmarks from a different storage mode. Move only the visible
+// cd and ~/bin hide entries from other storage modes. Move only the visible
 // entries, leaving everything else in its original slot in the saved list.
-export function moveBookmark<T extends { id: string }>(
+export function moveVisibleItem<T extends { id: string }>(
   all: T[], visible: readonly T[], from: number, to: number,
 ): T[] {
   if (from === to || !visible[from] || !visible[to]) return all;
