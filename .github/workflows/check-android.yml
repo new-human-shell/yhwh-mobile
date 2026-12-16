@@ -1,0 +1,193 @@
+name: Test the Android 1.4.1 update, keyboard, pull-to-refresh and search
+
+on:
+  push:
+    branches: [test/android-1.4.1]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - name: Start a fresh Android emulator
+        run: |
+          set -euo pipefail
+          image='system-images;android-34;google_apis;x86_64'
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sdkmanager --install 'emulator' "$image" > /dev/null
+          echo no | avdmanager create avd -n phone -d pixel_5 -k "$image" --force
+          if ! test -w /dev/kvm; then
+            if command -v setfacl >/dev/null; then
+              sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+            else
+              sudo chgrp "$(id -gn)" /dev/kvm
+            fi
+          fi
+          "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+          timeout 160 adb wait-for-device || { tail -50 emulator.log; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 3; done' || { tail -50 emulator.log; exit 1; }
+          adb shell getprop ro.product.cpu.abilist
+          adb shell svc power stayon true
+          adb shell input keyevent 82
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+
+      - name: Get the two Android builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_ID: '49883523940'
+          BUILD_SHA: '15bc4e33407db2e0dccf0695ec5d05f3ea94cf8c'
+        run: |
+          set -euo pipefail
+          for poll in {1..72}; do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" --jq .status)
+            if [[ "$status" == completed ]]; then break; fi
+            sleep 10
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_ID" |
+            jq -e --arg sha "$BUILD_SHA" '.head_sha == $sha and .conclusion == "success"'
+          gh run download 49870360855 -R "$GITHUB_REPOSITORY" -n yhwh-mobile -D previous
+          echo "574502b9ad8582ac8c42aff3510689be9e0c265f931ee839f7b2205fc56fcc16  previous/yhwh-mobile.apk" | sha256sum -c -
+          gh run download "$BUILD_ID" -R "$GITHUB_REPOSITORY" -n yhwh-mobile -D current
+          sha256sum current/yhwh-mobile.apk
+
+      - name: Test an in-place upgrade from 1.4.0
+        run: |
+          set -euo pipefail
+          adb install previous/yhwh-mobile.apk
+          adb install -r current/yhwh-mobile.apk
+          adb shell appops set org.rootenterprise.yhwhmobile MANAGE_EXTERNAL_STORAGE allow
+          adb shell mkdir -p /sdcard/A-Photos
+          echo "Sample document" > sample.txt
+          adb push sample.txt /sdcard/A-Photos/A-sample.txt
+          adb exec-out screencap -p > sample.png
+          adb push sample.png /sdcard/A-Photos/Amber.png
+          mkdir -p screens
+
+      - name: Verify rename, pull-to-refresh and recursive search
+        run: |
+          python3 - <<'PY'
+          """Exercise the installed release on a disposable Android emulator with synthetic files."""
+          import re
+          import subprocess
+          import time
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+
+          def adb(*args):
+              return subprocess.check_output(['adb', *map(str, args)], timeout=30)
+
+
+          def shell(*args):
+              return adb('shell', *args).decode().strip()
+
+
+          def screenshot(name):
+              Path('screens', name+'.png').write_bytes(adb('exec-out', 'screencap', '-p'))
+
+
+          def find(label, tries=5, *, edit=False):
+              for _ in range(tries):
+                  time.sleep(0.6)
+                  try:
+                      shell('rm', '-f', '/data/local/tmp/view.xml')
+                      shell('uiautomator', 'dump', '/data/local/tmp/view.xml')
+                      root = ET.fromstring(adb('exec-out', 'cat', '/data/local/tmp/view.xml'))
+                  except (ET.ParseError, subprocess.SubprocessError):
+                      continue
+                  nodes = [node.attrib for node in root.iter('node')]
+                  for node in nodes:
+                      if edit and (not node['class'].endswith('EditText') or node['focused'] != 'true'):
+                          continue
+                      if label in (node['text'], node['content-desc']) or node['content-desc'].startswith(label + ','):
+                          return node
+              raise AssertionError('Missing control ' + label)
+
+
+          def center(label):
+              node = find(label)
+              left, top, right, bottom = map(int, re.findall(r'\d+', node['bounds']))
+              return (left+right)//2, (top+bottom)//2
+
+
+          def tap(label, hold=False):
+              x, y = center(label)
+              if hold:
+                  shell('input', 'swipe', x, y, x, y, 650)
+              else:
+                  shell('input', 'tap', x, y)
+
+
+          def start():
+              package = 'org.rootenterprise.yhwhmobile'
+              shell('am', 'force-stop', package)
+              shell('am', 'start', '-W', '-n', package+'/.MainActivity')
+              find('New', 10)
+
+
+          try:
+              start()
+              screenshot('welcome')
+              tap('New')
+              find('creat')
+              find('mkdir')
+              screenshot('create')
+              tap('Close menu')
+              time.sleep(1)
+              tap('Home directory')
+              find('A-Photos')
+              time.sleep(2)
+              screenshot('folders')
+              tap('A-Photos')
+              tap('A-sample.txt', hold=True)
+              tap('Rename')
+              field = find('A-sample.txt', edit=True)
+              time.sleep(2)
+              screenshot('rename')
+              assert field['class'].endswith('EditText'), field
+              assert field['focused'] == 'true', field
+              screen_height = int(shell('wm', 'size').split('x')[-1])
+              assert int(re.findall(r'\d+', field['bounds'])[-1]) < screen_height * .48, field['bounds']
+              print('Focused rename field', field['bounds'], 'screen height', screen_height, flush=True)
+              print([line for line in shell('dumpsys', 'input_method').splitlines() if 'mInputShown=' in line][:1])
+
+              # Add a file externally while Browse is already showing this folder.
+              tap('Close menu')
+              find('Amber.png')
+              x, y = center('A-sample.txt')
+              adb('push', 'sample.txt', '/sdcard/A-Photos/B-refreshed.txt')
+              shell('input', 'swipe', x, y, x, int(screen_height * .75), 550)
+              find('B-refreshed.txt')
+              screenshot('refresh')
+              print('Pull-to-refresh revealed B-refreshed.txt', flush=True)
+
+              start()
+              tap('Search files')
+              assert find('Subfolders')['checked'] == 'true'
+              shell('input', 'text', "'*.png'")
+              find('Amber.png')
+              screenshot('glob')
+              tap('Regex')
+              time.sleep(1)
+              screenshot('regex')
+              assert find('Regex')['checked'] == 'true'
+              print('PASS: welcome, folders, Rename, pull-to-refresh, recursive glob, Regex toggle')
+          finally:
+              screenshot('last')
+              shell('uiautomator', 'dump', '/data/local/tmp/view.xml')
+              Path('screens/last.xml').write_bytes(adb('exec-out', 'cat', '/data/local/tmp/view.xml'))
+          PY
+      - name: Record app errors on the test device
+        if: failure()
+        run: adb logcat -d -t 300 ReactNativeJS:E AndroidRuntime:E '*:S' || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-screens
+          path: screens/
+          retention-days: 1
