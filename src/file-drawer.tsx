@@ -2,7 +2,7 @@ import { ArrowUpDown, ChevronDown, ChevronRight, ChevronsUp, FileImage, FilePenL
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-thumbnail';
-import { FolderCount } from './folder-count';
+import { FolderCount, FolderDetails } from './folder-count';
 import type { Entry, Sort } from './files';
 import { isImage, isVideo, listEntries, sortEntries } from './files';
 import { RenameField, type InlineRename } from './rename-field';
@@ -15,7 +15,7 @@ const emptyBranches = new Map<string, Branch>();
 const noChildren: Entry[] = [];
 
 export function FileDrawer({
-  root, open, selected, revision, sort, ascending, showHidden, thumbnails, wrapNames, rename,
+  root, open, selected, revision, sort, ascending, showHidden, thumbnails, folderThumbnails, wrapNames, rename,
   onOpenFile, onNewFile, onNewFolder, onSettings, onSort,
 }: {
   root: Entry;
@@ -26,6 +26,7 @@ export function FileDrawer({
   ascending: boolean;
   showHidden: boolean;
   thumbnails: boolean;
+  folderThumbnails: boolean;
   wrapNames: boolean;
   rename?: InlineRename;
   onOpenFile: (entry: Entry) => void;
@@ -154,10 +155,12 @@ export function FileDrawer({
           const selectedRow = entry.id === selected?.id || entry.id === creationFolder?.id;
           const rowStyle = [drawer.row, wrapNames ? { minHeight: rowHeight } : { height: rowHeight },
             { paddingLeft: 8 + Math.min(depth, 9) * 12 }];
-          const rowContent = <>
+          const visible = open && visibleIds.has(entry.id);
+          const renderContent = (count?: number | null, cover?: Entry) => <>
             {entry.folder ? <Ch size={16} color={colors.muted} /> : <View style={{ width: 16 }} />}
             <View style={drawer.glyph}>
-              <FileThumbnail entry={entry} size={25} enabled={open && thumbnails && visibleIds.has(entry.id)}>
+              <FileThumbnail entry={entry} cover={cover} size={25}
+                enabled={visible && (entry.folder ? folderThumbnails : thumbnails)}>
                 <Icon size={17} color={entry.folder ? colors.gold : colors.lavender} strokeWidth={1.55} />
               </FileThumbnail>
             </View>
@@ -165,12 +168,13 @@ export function FileDrawer({
               onDraft={editing.onDraft} style={drawer.nameField} /> :
               <View style={{ flex: 1 }}>
                 <Text numberOfLines={wrapNames ? undefined : 1} style={drawer.name}>{entry.name}</Text>
-                {entry.folder && <FolderCount entry={entry} visible={open && visibleIds.has(entry.id)}
-                  revision={revision} showHidden={showHidden} />}
+                {entry.folder && <FolderCount count={count} />}
               </View>}
             {isExpanded && !branches.has(entry.id) && <ActivityIndicator size="small" color={colors.lavender} />}
             {isExpanded && branches.get(entry.id)?.error && <Text style={{ color: colors.danger }}>!</Text>}
           </>;
+          const rowContent = entry.folder ? <FolderDetails entry={entry} visible={visible} revision={revision}
+            showHidden={showHidden} wantCover={folderThumbnails}>{renderContent}</FolderDetails> : renderContent();
           if (editing) return <View style={rowStyle}>{rowContent}</View>;
           return (
             <Pressable accessibilityRole="button" accessibilityLabel={entry.name}

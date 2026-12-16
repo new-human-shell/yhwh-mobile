@@ -5,7 +5,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import ReorderableList, { useReorderableDrag } from 'react-native-reorderable-list';
 import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-thumbnail';
-import { FolderCount } from './folder-count';
+import { FolderCount, FolderDetails } from './folder-count';
 import type { Entry } from './files';
 import { hasTextMime, isImage, isVideo } from './files';
 import { confirmLongPress, longPressDelay } from './long-press';
@@ -47,7 +47,7 @@ function BookmarkHandle({ name, index, count, move }: {
   </Pressable>;
 }
 
-export function FileList({ entries, list, folderId, loading, empty, error, grid, search, thumbnails, wrapNames, revision, showHidden,
+export function FileList({ entries, list, folderId, loading, empty, error, grid, search, thumbnails, folderThumbnails, wrapNames, revision, showHidden,
   rename, selection, onPress, onMore, onSelect, onRefresh, onReorder }: {
   entries: Entry[];
   list: string;
@@ -60,6 +60,7 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
   showHidden: boolean;
   search: boolean;
   thumbnails: boolean;
+  folderThumbnails: boolean;
   wrapNames: boolean;
   rename?: InlineRename;
   selection: ReadonlySet<string>;
@@ -92,10 +93,12 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
     const checked = selection.has(item.id);
     const targetStyle = grid ? [file.tileTarget, checked && file.checked] : [file.target];
     const actionStyle = grid ? file.tileAction : undefined;
-    const itemContent = <>
+    const visible = visibleIds.has(item.id);
+    const renderContent = (count?: number | null, cover?: Entry) => <>
       <View style={[file.glyph, grid ? file.tileGlyph : file.listGlyph,
         { backgroundColor: item.folder ? '#3b3129' : colors.selected }]}>
-        <FileThumbnail entry={item} size={grid ? 'tile' : 43} enabled={thumbnails && visibleIds.has(item.id)}>
+        <FileThumbnail entry={item} cover={cover} size={grid ? 'tile' : 43}
+          enabled={visible && (item.folder ? folderThumbnails : thumbnails)}>
           <Icon size={grid ? 44 : 22} strokeWidth={1.7} color={tint} />
         </FileThumbnail>
       </View>
@@ -103,11 +106,12 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
         {editing ? <RenameField label={item.folder ? 'Folder name' : 'File name'} name={item.name}
           onFinish={editing.onFinish} onDraft={editing.onDraft} style={file.nameField} /> :
           <Text numberOfLines={wrapNames ? undefined : 1} style={file.name}>{item.name}</Text>}
-        {item.folder ? <FolderCount entry={item} visible={visibleIds.has(item.id)} revision={revision}
-          showHidden={showHidden} parentName={parentName} /> :
+        {item.folder ? <FolderCount count={count} parentName={parentName} /> :
           detail ? <Text numberOfLines={1} style={file.detail}>{detail}</Text> : null}
       </View>
     </>;
+    const itemContent = item.folder ? <FolderDetails entry={item} visible={visible} revision={revision}
+      showHidden={showHidden} wantCover={folderThumbnails}>{renderContent}</FolderDetails> : renderContent();
     return (
       <View style={grid ? [file.tile, { width: `${100 / columns}%` }] : [file.row, checked && file.checked]}>
         {onReorder && !selection.size && displayed.length > 1 &&

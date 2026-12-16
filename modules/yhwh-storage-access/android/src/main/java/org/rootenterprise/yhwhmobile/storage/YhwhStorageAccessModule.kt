@@ -97,8 +97,8 @@ class YhwhStorageAccessModule : Module() {
       root.release()
     }
 
-    AsyncFunction("countLocalFolder") Coroutine { folderUri: String, showHidden: Boolean ->
-      withContext(Dispatchers.IO) { countLocalFolder(Uri.parse(folderUri), showHidden) }
+    AsyncFunction("localFolderSummary") Coroutine { folderUri: String, showHidden: Boolean, extensions: Set<String> ->
+      withContext(Dispatchers.IO) { localFolderSummary(Uri.parse(folderUri), showHidden, extensions) }
     }
 
     AsyncFunction("listFolder") Coroutine { folderUri: String ->

@@ -3,8 +3,8 @@ import { shareAsync } from 'expo-sharing';
 import {
   Archive, ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Bookmark, CheckSquare, ChevronLeft,
   Clock, Code2, Copy, EllipsisVertical, ExternalLink, Eye, EyeOff, FilePenLine, Folder, FolderInput, FolderOpen,
-  FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, Shield,
-  Info, RefreshCw, Scissors, Search, Settings, Share2, Terminal, Trash2, TriangleAlert, Type, Upload, X,
+  FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Shield,
+  Info, RefreshCw, Scissors, Search, Settings, Share2, Square, Trash2, TriangleAlert, Type, X,
 } from 'lucide-react-native';
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
@@ -19,17 +19,18 @@ import { BinDrawer } from './bin-drawer';
 import { FileList } from './browser';
 import { CommandEditor } from './command-editor';
 import { checkPreview, planCommand, type FileCommand } from './file-commands';
-import { matchesGlob } from './glob';
+import { matchesGlob, searchMatcher } from './glob';
 import { CreatedDocumentEntrance, DocumentPane, type Document } from './document';
 import { entryPath, lookupFolder, type ImageEnvironment } from './document-images';
+import { searchEntries } from './file-search';
 import { FileDrawer } from './file-drawer';
 import { FileProperties } from './file-properties';
 import { Gallery } from './gallery';
 import { PathBreadcrumbs } from './path-breadcrumbs';
 import {
-  appRoot, copyEntry, countFolderItems, createFolder, deleteEntry, deviceHome, entryRoot, importFiles, isAppEntry, isSandboxLocation, isSessionFolder,
+  appRoot, copyEntry, countFolderItems, createFolder, deleteEntry, deviceHome, entryRoot, isAppEntry, isSandboxLocation, isSessionFolder,
   isImage, isMarkdown, isRootEntry, isWithin, listEntries, loadState, moveEntry, openDefaultApp, openDevicePath, openEntryIn,
-  readForOpen, remapEntry, renameEntry, requestDeviceHome, resolveEntry, resolveFolderPath, saveState, searchEntries,
+  readForOpen, remapEntry, renameEntry, requestDeviceHome, resolveEntry, resolveFolderPath, saveState,
   setRootAccess, sortEntries, supportsDevicePaths, supportsRootAccess, uriForSharing, writeText,
   type Entry, type Sort,
 } from './files';
@@ -44,7 +45,7 @@ import storageAccess from '../modules/yhwh-storage-access/src/YhwhStorageAccessM
 type Section = 'Browse' | 'Places' | 'Recent';
 type Preferences = {
   sort: Sort; ascending: boolean; grid: boolean; hidden: boolean;
-  thumbnails: boolean; wrapNames: boolean;
+  thumbnails: boolean; folderThumbnails: boolean; wrapNames: boolean;
   inscriptions: boolean; fontSize: number; samuel: boolean;
   textMode?: 'read' | 'source';
   markdownMode?: Document['mode'];
@@ -67,7 +68,7 @@ type DirectoryTrail = { folder?: Entry; anchor?: Entry; back: Entry[]; forward: 
 type DirectoryCommand = DirectoryDirection | 'parent' | 'open' | 'home' | 'location';
 type DirectoryShortcutEvent = { command: DirectoryCommand; focusedEntryId?: string };
 type Menu =
-  | { type: 'browse' | 'new' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
+  | { type: 'browse' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
   | { type: 'command'; command?: FileCommand }
   | { type: 'ancestors'; entries: Entry[] }
   | { type: 'entry' | 'document' | 'photo'; entry: Entry }
@@ -77,8 +78,8 @@ type Menu =
 
 const initial: SavedState = {
   preferences: {
-    sort: 'name', ascending: true, grid: false, hidden: false, thumbnails: true, wrapNames: true,
-    inscriptions: true, fontSize: 16, samuel: false,
+    sort: 'name', ascending: true, grid: false, hidden: false, thumbnails: true, folderThumbnails: true,
+    wrapNames: true, inscriptions: true, fontSize: 16, samuel: false,
   },
   bookmarks: [], recent: [], pins: [], commands: [],
 };
@@ -157,7 +158,9 @@ export function FilesScreen() {
   const [gallery, setGallery] = useState<GalleryState>();
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<FolderContents & { term: string }>();
+  const [regex, setRegex] = useState(false);
+  const [recursive, setRecursive] = useState(true);
+  const [results, setResults] = useState<FolderContents & { searchKey: string; pending?: boolean; limited?: boolean }>();
   const [starting, setStarting] = useState(true);
   const [startupError, setStartupError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -177,13 +180,14 @@ export function FilesScreen() {
   const home = prefs.samuel ? local : device;
   const savedStartup = prefs.samuel ? saved.samuelStartup : saved.startup;
   const startup = savedStartup && inScope(savedStartup, prefs.samuel) ? savedStartup : undefined;
+  const actionFolder = atWelcome ? startup ?? home : folder;
   const directPaths = !prefs.samuel && supportsDevicePaths();
   const rootAccess = directPaths && supportsRootAccess();
   const canUseShellPath = directPaths && !!storageAccess?.evaluateShellPath;
   const markdownMode = prefs.markdownMode ?? 'live';
   const imageEnvironment = useMemo(() => ({ ...systemImageEnvironment, ...prefs.imageEnvironment }),
     [systemImageEnvironment, prefs.imageEnvironment]);
-  const imageCwd = folder ?? document?.entry.parent ?? home;
+  const imageCwd = actionFolder ?? document?.entry.parent ?? home;
   const imageGrants = useMemo(() => Platform.OS === 'ios' && !prefs.samuel
     ? saved.bookmarks.filter(entry => entry.folder && inScope(entry, false))
     : noEntries, [prefs.samuel, saved.bookmarks]);
@@ -191,9 +195,10 @@ export function FilesScreen() {
     cwd: imageCwd, home, grants: imageGrants, directPaths, elevated: rootEnabled,
   }), [imageCwd, home, imageGrants, directPaths, rootEnabled]);
   const term = query.trim();
+  const searchKey = JSON.stringify([term, regex, recursive, prefs.hidden]);
   const browsing = initialized && !atWelcome && section === 'Browse' && (!document || searching);
   const currentListing = listing?.folder === folder && listing?.revision === revision ? listing : undefined;
-  const currentResults = results?.folder === folder && results?.revision === revision && results.term === term ? results : undefined;
+  const currentResults = results?.folder === folder && results?.revision === revision && results.searchKey === searchKey ? results : undefined;
   const contentsResult = term ? currentResults : currentListing;
   const loading = browsing && !!folder && !contentsResult;
 
@@ -280,17 +285,23 @@ export function FilesScreen() {
       return;
     }
     const controller = new AbortController();
-    const debounce = setTimeout(() => {
-      searchEntries(folder, term, controller.signal).then(items => {
-        if (!controller.signal.aborted) setResults({ folder, revision, term, items });
-      }, error => {
-        if (!controller.signal.aborted) {
-          setResults({ folder, revision, term, error: error instanceof Error ? error.message : String(error) });
-        }
-      });
+    const { signal } = controller;
+    const debounce = setTimeout(async () => {
+      const context = { folder, revision, searchKey };
+      try {
+        const result = await searchEntries(folder, searchMatcher(term, regex), listEntries, {
+          recursive, showHidden: prefs.hidden, signal,
+          onProgress: items => {
+            if (!signal.aborted) setResults({ ...context, items, pending: true });
+          },
+        });
+        if (!signal.aborted) setResults({ ...context, ...result });
+      } catch (error) {
+        if (!signal.aborted) setResults({ ...context, error: error instanceof Error ? error.message : String(error) });
+      }
     }, 160);
     return () => { clearTimeout(debounce); controller.abort(); };
-  }, [browsing, folder, term, revision]);
+  }, [browsing, folder, term, revision, recursive, regex, prefs.hidden, searchKey]);
 
   const destination = menu?.type === 'destination' ? menu.destination : undefined;
   useEffect(() => {
@@ -330,6 +341,8 @@ export function FilesScreen() {
   function leaveSearch() {
     setSearching(false);
     setQuery('');
+    setRegex(false);
+    setRecursive(true);
     Keyboard.dismiss();
   }
 
@@ -444,6 +457,15 @@ export function FilesScreen() {
     return target;
   }
 
+  async function resolveActionFolder() {
+    if (atWelcome && startup) {
+      const target = await resolveEntry(startup);
+      if (!target.folder) throw new Error('Choose a new startup folder in Settings.');
+      return target;
+    }
+    return actionFolder ?? getHome();
+  }
+
   function openHome() {
     void run(async () => {
       const target = await getHome();
@@ -469,9 +491,10 @@ export function FilesScreen() {
   }
 
   function setAnchor() {
-    const current = trailRef.current;
-    if (current.folder) putTrail({ ...current, anchor: current.folder });
-    setMenu(undefined);
+    void run(async () => {
+      const anchor = await resolveActionFolder();
+      if (anchor) putTrail({ ...trailRef.current, anchor });
+    });
   }
 
   function openCollection(section: 'Places' | 'Recent') {
@@ -726,6 +749,7 @@ export function FilesScreen() {
   }
 
   function toggleBookmark(entry: Entry) {
+    if (section === 'Places') clearSelection();
     setSaved(state => ({
       ...state, bookmarks: state.bookmarks.some(item => item.id === entry.id) ?
         state.bookmarks.filter(item => item.id !== entry.id) : addLocation(state.bookmarks, entry),
@@ -804,6 +828,7 @@ export function FilesScreen() {
   }
 
   function remove(items: Entry[]) {
+    if (section === 'Places') return;
     setMoreOpen(false);
     const targets = selectionRoots(items).filter(item => item.parent);
     if (!targets.length) return;
@@ -875,7 +900,7 @@ export function FilesScreen() {
     const rename = takeName();
     closeMenuThen(() => void run(async () => {
       const renamed = await commitName(rename);
-      const target = selected ?? folder ?? await getHome();
+      const target = selected ?? await resolveActionFolder();
       if (!target || !inScope(target, prefs.samuel, rootEnabled)) return;
       const previous = documents.Browse;
       if (kind === 'file' && previous && previous.draft !== previous.original) {
@@ -894,18 +919,6 @@ export function FilesScreen() {
       beginName(entry, kind === 'file' ? 'title' : surface);
       refresh();
     }, true));
-  }
-
-  function importIntoFolder() {
-    closeMenuThen(() => void run(async () => {
-      const target = folder ?? await getHome();
-      if (!target) return;
-      const imported = await importFiles(target);
-      if (imported.length > 0) {
-        goTo(target);
-        refresh();
-      }
-    }));
   }
 
   async function writeDocument(tab: Section, doc: Document, entry = doc.entry) {
@@ -1131,7 +1144,7 @@ export function FilesScreen() {
     </>;
   }
 
-  const root = folder ? entryRoot(folder) : home;
+  const root = actionFolder ? entryRoot(actionFolder) : home;
   const places = useMemo(() => saved.bookmarks.filter(entry => inScope(entry, prefs.samuel, rootEnabled)),
     [saved.bookmarks, prefs.samuel, rootEnabled]);
   const commands = useMemo(() => saved.commands.filter(command =>
@@ -1144,9 +1157,9 @@ export function FilesScreen() {
     if (section === 'Places') return places;
     if (section === 'Recent') return recent;
     if (!browsing || !contentsResult?.items) return noEntries;
-    const items = contentsResult.items.filter(entry => visible(entry, prefs.hidden));
+    const items = term ? contentsResult.items : contentsResult.items.filter(entry => visible(entry, prefs.hidden));
     return sortEntries(items, prefs.sort, prefs.ascending, pinIds);
-  }, [section, places, recent, browsing, contentsResult, prefs.hidden, prefs.sort, prefs.ascending, pinIds]);
+  }, [section, places, recent, browsing, contentsResult, term, prefs.hidden, prefs.sort, prefs.ascending, pinIds]);
   const selectionIds = useMemo(() => new Set(selection.map(entry => entry.id)), [selection]);
   const clipboardLabel = clipboard ? (clipboard.transfer === 'move' ? 'Move ' : 'Paste ') +
     (clipboard.entries.length === 1 ? clipboard.entries[0].name : clipboard.entries.length + ' items') + ' here' : '';
@@ -1155,7 +1168,7 @@ export function FilesScreen() {
   const currentEntry = document?.entry ?? (section === 'Browse' && !onWelcome ? folder : undefined);
   const title = document ? document.entry.name
     : section === 'Browse' ? (onWelcome ? 'YHWH' : folder?.name ?? 'YHWH')
-      : section === 'Places' ? (atWelcome ? 'Places' : 'cd') : (atWelcome ? 'Recent' : 'History');
+      : section === 'Places' ? 'cd' : 'History';
   const sortLabel = sorts.find(sort => sort.key === prefs.sort)?.label;
   const titleRename = editName?.surface === 'title' && editName.entry.id === document?.entry.id;
   const inlineRename = editName && {
@@ -1210,7 +1223,7 @@ export function FilesScreen() {
 
   function openSearch() {
     void run(async () => {
-      const target = folder ?? await getHome();
+      const target = await resolveActionFolder();
       if (!target) return;
       goTo(target);
       setSearching(true);
@@ -1225,14 +1238,6 @@ export function FilesScreen() {
   );
   const addDeviceFolder = Platform.OS === 'ios' && !prefs.samuel &&
     <RowAction icon={FolderOpen} label="Add a device folder" onPress={attachFolder} />;
-  const deviceActions = <>
-    {directPaths && section !== 'Places' && <>
-      <RowAction icon={HardDrive} label="Filesystem /" detail={rootEnabled ? 'Root access on' : undefined}
-        onPress={() => openPath('/')} />
-      <RowAction icon={Terminal} label="Open path" onPress={promptPath} />
-    </>}
-    {addDeviceFolder}
-  </>;
   const rootAction = rootAccess && <RowAction icon={Shield}
     label={rootEnabled ? 'Turn off root access' : 'Enable root access'}
     detail={rootEnabled ? 'On for this session' : 'Requires superuser approval on a rooted device'}
@@ -1262,7 +1267,8 @@ export function FilesScreen() {
               Keyboard.dismiss(); setDrawerTab('~/bin'); setDrawer(true);
             }} />
             {searching ? (
-              <TextInput autoFocus accessibilityLabel="Search files" placeholder="Search this folder"
+              <TextInput autoFocus accessibilityLabel="Search files" spellCheck={false}
+                placeholder={regex ? 'Regex  ·  \\.jpg$' : 'Name or glob  ·  *.jpg'}
                 placeholderTextColor={colors.muted} value={query} onChangeText={setQuery}
                 autoCapitalize="none" autoCorrect={false} returnKeyType="search" style={screen.search} />
             ) : titleRename && inlineRename ? (
@@ -1290,7 +1296,11 @@ export function FilesScreen() {
                   onPress={() => setMenu(document ? { type: 'document', entry: document.entry } : { type: 'browse' })} />
               </>}
           </View>}
-          {browsing && folder && !selection.length && <View style={screen.directoryActions}>
+          {searching && !selection.length && <View style={screen.searchOptions}>
+            <SearchOption label="Subfolders" checked={recursive} onChange={setRecursive} />
+            <SearchOption label="Regex" checked={regex} onChange={setRegex} />
+          </View>}
+          {browsing && !searching && folder && !selection.length && <View style={screen.directoryActions}>
             {directoryActions.map(({ glyph, name, hint, onPress, disabled }) => <Pressable key={glyph}
               accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ disabled: busy || !!disabled }}
               accessibilityHint={hint} disabled={busy || disabled} onPress={onPress}
@@ -1304,6 +1314,8 @@ export function FilesScreen() {
               {section === 'Browse' && folder && (
                 <View style={screen.listHeader}>
                   <Text style={[styles.label, { flex: 1 }]}>{loading ? 'Working…' :
+                    currentResults?.limited ? '1,000+ · Refine search' :
+                    currentResults?.pending ? contents.length + ' found…' :
                     contents.length + (contents.length === 1 ? ' item' : ' items')}</Text>
                   <Pressable accessibilityRole="button" accessibilityLabel="Sort files" onPress={() => setMenu({ type: 'sort' })}
                     style={screen.sort}>
@@ -1321,7 +1333,7 @@ export function FilesScreen() {
                   empty={section === 'Places' ? 'Bookmarked folders appear here.' :
                     section === 'Recent' ? 'Files you open appear here.' : term ? 'No matching files.' : 'This folder is empty.'}
                   search={!!term} error={section === 'Browse' ? contentsResult?.error : undefined}
-                  thumbnails={prefs.thumbnails} wrapNames={prefs.wrapNames}
+                  thumbnails={prefs.thumbnails} folderThumbnails={prefs.folderThumbnails} wrapNames={prefs.wrapNames}
                   rename={editName?.surface === 'list' && editName.entry.parent?.id === folder?.id &&
                     section === 'Browse' && !searching ? inlineRename : undefined}
                   onReorder={section === 'Places' ? reorderPlaces : undefined}
@@ -1340,44 +1352,35 @@ export function FilesScreen() {
           )}
           {selection.length > 0 ? (
             <SelectionToolbar count={selection.length} onCopy={() => toClipboard(selection, 'copy')}
-              onCut={() => toClipboard(selection, 'move')} onDelete={() => remove(selection)}
+              onCut={() => toClipboard(selection, 'move')} onDelete={section === 'Places' ? undefined : () => remove(selection)}
               onRename={() => { if (selection.length === 1) { promptRename(selection[0]); clearSelection(); } }}
               moreOpen={moreOpen} onMore={() => setMoreOpen(open => !open)} />
           ) : <View style={screen.tabs}>
             {tabs.map(({ label, command, icon: Icon }) => (
               <Pressable accessibilityRole="tab" accessibilityState={{ selected: section === label }} key={label}
-                accessibilityLabel={atWelcome ? label : command} onPress={() => selectSection(label)}
+                accessibilityLabel={command} onPress={() => selectSection(label)}
                 style={[screen.tab, section === label && screen.activeTab]}>
                 <Icon size={19} strokeWidth={1.65} color={section === label ? colors.lavender : colors.muted} />
-                <Text style={[screen.tabLabel, section === label && { color: colors.lavender }]}>{atWelcome ? label : command}</Text>
+                <Text style={[screen.tabLabel, section === label && { color: colors.lavender }]}>{command}</Text>
                 {documents[label] && <View style={screen.tabDot} />}
               </Pressable>
             ))}
-            {atWelcome ? (
-              <Pressable accessibilityRole="button" onPress={() => setMenu({ type: 'new' })} style={screen.tab}>
-                <Plus size={19} color={colors.gold} strokeWidth={1.8} />
-                <Text style={screen.createLabel}>New</Text>
-              </Pressable>
-            ) : (
-              <>
-                {browsing && folder && <Pressable accessibilityRole="button" accessibilityLabel="set"
-                  accessibilityHint={'Set @ to ' + folder.name} onPress={setAnchor} disabled={busy}
-                  style={({ pressed }) => [screen.tab, pressed && styles.highlight, busy && styles.disabled]}>
-                  <Text style={screen.setGlyph}>＠</Text>
-                  <Text style={screen.createLabel}>set</Text>
-                </Pressable>}
-                <Pressable accessibilityRole="button" accessibilityLabel="creat" onPress={() => makeNew('file', 'list')}
-                  style={screen.tab}>
-                  <FilePenLine size={19} color={colors.gold} strokeWidth={1.65} />
-                  <Text style={screen.createLabel}>creat</Text>
-                </Pressable>
-                <Pressable accessibilityRole="button" accessibilityLabel="mkdir" onPress={() => makeNew('folder', 'list')}
-                  style={screen.tab}>
-                  <FolderPlus size={19} color={colors.gold} strokeWidth={1.65} />
-                  <Text style={screen.createLabel}>mkdir</Text>
-                </Pressable>
-              </>
-            )}
+            {(browsing || onWelcome) && <Pressable accessibilityRole="button" accessibilityLabel="set"
+              accessibilityHint={'Set @ to ' + (actionFolder?.name ?? 'Home')} onPress={setAnchor} disabled={busy}
+              style={({ pressed }) => [screen.tab, pressed && styles.highlight, busy && styles.disabled]}>
+              <Text style={screen.setGlyph}>＠</Text>
+              <Text style={screen.createLabel}>set</Text>
+            </Pressable>}
+            <Pressable accessibilityRole="button" accessibilityLabel="creat" onPress={() => makeNew('file', 'list')}
+              style={screen.tab}>
+              <FilePenLine size={19} color={colors.gold} strokeWidth={1.65} />
+              <Text style={screen.createLabel}>creat</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="mkdir" onPress={() => makeNew('folder', 'list')}
+              style={screen.tab}>
+              <FolderPlus size={19} color={colors.gold} strokeWidth={1.65} />
+              <Text style={screen.createLabel}>mkdir</Text>
+            </Pressable>
           </View>}
         </Animated.View>
         <Animated.View pointerEvents={drawer ? 'auto' : 'none'}
@@ -1406,7 +1409,7 @@ export function FilesScreen() {
           {root && <View style={drawerTab === 'Files' ? screen.list : { display: 'none' }}>
             <FileDrawer key={root.id} root={root} open={drawer && drawerTab === 'Files'} selected={document?.entry} revision={revision}
               sort={prefs.sort} ascending={prefs.ascending} showHidden={prefs.hidden}
-              thumbnails={prefs.thumbnails} wrapNames={prefs.wrapNames}
+              thumbnails={prefs.thumbnails} folderThumbnails={prefs.folderThumbnails} wrapNames={prefs.wrapNames}
               rename={editName?.surface === 'drawer' ? inlineRename : undefined}
               onOpenFile={entry => openEntry(entry, true)}
               onNewFile={target => makeNew('file', 'drawer', target)}
@@ -1436,36 +1439,29 @@ export function FilesScreen() {
             menu?.type === 'name' ? 'Rename' :
               menu?.type === 'properties' ? 'Properties' : menu?.type === 'archive' ? 'Compress to ZIP' :
                 menu?.type === 'destination' ? (menu.transfer === 'move' ? 'Move to folder' : 'Copy to folder') :
-                  menu?.type === 'new' ? 'New' : menu?.type === 'path' ? 'Open path' : 'Browse'
+                  menu?.type === 'path' ? 'Open path' : 'Browse'
       } onClose={() => setMenu(undefined)} onAfterClose={finishMenuDismissal}
         wrapTitle={prefs.wrapNames && (menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo')}
         tall={menu?.type === 'command' || menu?.type === 'settings' || menu?.type === 'destination' || menu?.type === 'entry' || menu?.type === 'image-paths'}>
         {menu?.type === 'command' && <CommandEditor command={menu.command} showHidden={prefs.hidden}
-          folders={[folder, home, trail.anchor, ...places, root].filter((item): item is Entry => !!item?.folder)}
+          folders={[actionFolder, home, trail.anchor, ...places, root].filter((item): item is Entry => !!item?.folder)}
           onSave={saveCommand} />}
-        {menu?.type === 'new' && <View style={styles.group}>
-          <RowAction icon={FilePenLine} label="creat" onPress={() => makeNew('file', 'list')} />
-          <RowAction icon={FolderPlus} label="mkdir" onPress={() => makeNew('folder', 'list')} />
-          <RowAction icon={Upload} label="Import files" detail={folder?.name} onPress={importIntoFolder} />
-        </View>}
         {menu?.type === 'browse' && <View style={styles.group}>
           {tabDocument?.parked && <RowAction icon={BookOpen} label={'Return to ' + tabDocument.entry.name} onPress={() => {
             if (section === 'Browse') setAtWelcome(false);
             updateDocument({ parked: false });
             setMenu(undefined);
           }} />}
-          {deviceActions}
-          {folder && !onWelcome && <>
-            <RowAction icon={Bookmark} label="Set @" detail={folder.name} onPress={setAnchor} />
-            <RowAction icon={Bookmark} label={saved.bookmarks.some(item => item.id === folder.id) ? 'Remove folder bookmark' : 'Bookmark this folder'}
-              onPress={() => toggleBookmark(folder)} />
-            {!isRootEntry(folder) && <RowAction icon={House}
-              label={startup?.id === folder.id ? 'Use welcome at startup' : 'Open this folder at startup'}
-              onPress={() => setStartup(startup?.id === folder.id ? undefined : folder)} />}
+          {section !== 'Places' && addDeviceFolder}
+          {actionFolder && <>
+            <RowAction icon={Bookmark}
+              label={saved.bookmarks.some(item => item.id === actionFolder.id) ? 'Remove folder bookmark' : 'Bookmark this folder'}
+              detail={onWelcome ? actionFolder.name : undefined} onPress={() => toggleBookmark(actionFolder)} />
+            {!isRootEntry(actionFolder) && <RowAction icon={House}
+              label={startup?.id === actionFolder.id ? 'Use welcome at startup' : 'Open this folder at startup'}
+              onPress={() => setStartup(startup?.id === actionFolder.id ? undefined : actionFolder)} />}
             <RowAction icon={RefreshCw} label="Refresh" onPress={() => { refresh(); setMenu(undefined); }} />
           </>}
-          <RowAction icon={Upload} label="Import files" detail={folder?.name} onPress={importIntoFolder} />
-          {!onWelcome && <RowAction icon={House} label="Welcome screen" onPress={() => { setMenu(undefined); goWelcome(); }} />}
           <RowAction icon={Settings} label="Settings" onPress={() => setMenu({ type: 'settings' })} />
         </View>}
         {menu?.type === 'path' && <>
@@ -1522,6 +1518,8 @@ export function FilesScreen() {
             onPress={() => setPreference({ grid: !prefs.grid })} />
           <RowAction icon={Picture} label="File thumbnails" detail={prefs.thumbnails ? 'Shown' : 'Hidden'}
             onPress={() => setPreference({ thumbnails: !prefs.thumbnails })} />
+          <RowAction icon={Folder} label="Folder thumbnails" detail={prefs.folderThumbnails ? 'Shown' : 'Hidden'}
+            onPress={() => setPreference({ folderThumbnails: !prefs.folderThumbnails })} />
           <RowAction icon={Type} label="filenames: wrap full vs appreviate" detail={prefs.wrapNames ? 'Wrap full' : 'Appreviate'}
             onPress={() => setPreference({ wrapNames: !prefs.wrapNames })} />
           <RowAction icon={Eye} label="Hidden files" detail={prefs.hidden ? 'Shown' : 'Hidden'}
@@ -1625,7 +1623,7 @@ export function FilesScreen() {
                 <RowAction icon={Pencil} label="Rename" onPress={() => promptRename(entry)} />
                 <RowAction icon={Copy} label="Copy" onPress={() => toClipboard([entry], 'copy')} />
                 <RowAction icon={Scissors} label="Cut" onPress={() => toClipboard([entry], 'move')} />
-                <RowAction icon={Trash2} label="Delete" danger onPress={() => remove([entry])} />
+                {section !== 'Places' && <RowAction icon={Trash2} label="Delete" danger onPress={() => remove([entry])} />}
               </>}
             </View>
           </>;
@@ -1656,6 +1654,18 @@ export function FilesScreen() {
   );
 }
 
+function SearchOption({ label, checked, onChange }: {
+  label: string; checked: boolean; onChange: (checked: boolean) => void;
+}) {
+  const Box = checked ? CheckSquare : Square;
+  const color = checked ? colors.lavender : colors.muted;
+  return <Pressable accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked }}
+    onPress={() => onChange(!checked)} style={({ pressed }) => [screen.searchOption, pressed && styles.highlight]}>
+    <Box size={17} color={color} />
+    <Text style={{ color, fontSize: 14 }}>{label}</Text>
+  </Pressable>;
+}
+
 const screen = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.rail },
   frame: { flex: 1, overflow: 'hidden' },
@@ -1675,6 +1685,8 @@ const screen = StyleSheet.create({
     flex: 1, minHeight: 44, borderRadius: 10, paddingHorizontal: 11,
     fontSize: 17, color: colors.text, backgroundColor: colors.panel,
   },
+  searchOptions: { flexDirection: 'row', justifyContent: 'center', gap: 12, backgroundColor: colors.rail },
+  searchOption: { flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingHorizontal: 12, gap: 7, borderRadius: 9 },
   listHeader: {
     flexDirection: 'row', alignItems: 'center', minHeight: 50, paddingHorizontal: 20, paddingRight: 13,
     borderTopWidth: StyleSheet.hairlineWidth, borderColor: colors.line, gap: 7,
