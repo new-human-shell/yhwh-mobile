@@ -30,6 +30,14 @@ On iOS, choose a home folder in Files and use **cd → Add a device folder** to 
 
 **Samuel Mode** is an opt-in sandbox in Settings. It confines browsing and file operations to YHWH's own Documents folder and maintains its own startup folder. The sandbox includes files saved under App files in earlier versions.
 
+## Clouds
+
+Choose **cd → Connect to a cloud** or open the same action in Settings. Enter a server domain to browse its WebDAV folders, or a full folder address such as `https://yhwhs.cloud/dav/main/`. A tap opens a read-only text preview. Use **Open website** for the browser editor. Each cloud can use a different account. The password stays in the device's secure storage.
+
+To work locally, first browse to a dedicated folder in YHWH. Choose **Clouds**, pick a remote folder and tap **Save this remote folder** if you started at the server root. Tap **Sync with** and confirm. All visible files in the selected folder will upload and remote files will download. Reopen the location from Clouds even when offline. Choose a different folder for each connection. Use only one sync application per folder.
+
+Sync checks for changes every 20 seconds while the app runs. Cloud status and manual retry are available in **Clouds**. When a file changes on both devices a conflict copy preserves the other revision. Deletions need confirmation. A server deletion renames the local file with a hidden `.trash-` prefix. **Stop sync** and **Forget cloud** leave the files in place. Samuel Mode pauses cloud access. Large files are buffered in memory in this shell. For larger attachments, use YHWH Cloud's native transfers.
+
 ## Development
 
 Use Node.js 22.13 or later. From this directory, run `npm ci` and `npm run typecheck`. Run `npm start` for Metro. With the platform toolchain installed, use `npx expo run:android --variant release` or `npx expo run:ios` to build and run locally. The `android-preview` and `ios-simulator` profiles in [eas.json](eas.json) build an installable Android APK and an iOS simulator development client.

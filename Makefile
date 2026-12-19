@@ -11,3 +11,9 @@ db:
 
 db-run:
 	ANDROID_HOME="$(ANDROID_HOME)" npm run android -- --variant release --no-bundler --device "$(AVD)" $(if $(APK),--binary "$(APK)")
+
+# Ship a self-contained copy so a mobile checkout builds on its own.
+CLOUD ?= ../yhwh-cloud
+.PHONY: sync-source
+sync-source:
+	cp $(CLOUD)/box/sync.mjs src/cloud-sync.mjs

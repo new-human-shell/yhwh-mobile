@@ -71,7 +71,7 @@ internal fun localMetadata(path: String): Map<String, Any> {
     try { Os.stat(path) } catch (_: ErrnoException) { local }
   } else local
   return pathMetadata(Uri.fromFile(File(path)), path, attributes.st_mode,
-    attributes.st_size, attributes.st_mtime * 1000, symlink)
+    attributes.st_size, File(path).lastModified(), symlink)
 }
 
 internal fun canonicalLocalPath(uri: Uri): String {
@@ -169,6 +169,9 @@ internal fun listDocumentFolder(resolver: ContentResolver, uri: Uri): List<Map<S
     ?: throw IOException("The storage provider could not open this folder.")
 
   cursor.use {
+    if (it.extras.getBoolean(DocumentsContract.EXTRA_LOADING) || it.extras.containsKey(DocumentsContract.EXTRA_ERROR)) {
+      throw IOException("The folder listing is incomplete. Try again.")
+    }
     val idColumn = it.getColumnIndexOrThrow(Document.COLUMN_DOCUMENT_ID)
     val nameColumn = it.getColumnIndex(Document.COLUMN_DISPLAY_NAME)
     val mimeColumn = it.getColumnIndex(Document.COLUMN_MIME_TYPE)

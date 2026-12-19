@@ -25,3 +25,12 @@ Center the same image component in Reading and Live Preview.
 On Android the explicit shell-path action evaluates user input in the system
 shell as the app's normal user. Leave document destinations and image search
 roots as path data. Use the existing folder grants on iOS.
+
+## Cloud folders
+
+Keep Clouds under cd and Settings. A saved connection can browse WebDAV
+without a paired folder. Bind each local folder explicitly and keep
+passwords in SecureStore. Suspend cloud work in Samuel Mode. Never use
+root access for sync. Require confirmation before propagating deletions.
+Use `make sync-source` to refresh the checked-in sync algorithm from
+`../yhwh-cloud/box/sync.mjs`, then run the TypeScript and Node tests.

@@ -21,12 +21,13 @@ public final class YhwhStorageAccessModule: Module {
 
     AsyncFunction("listFolder") { (folder: URL) throws -> [[String: Any]]? in
       guard folder.isFileURL else { return nil }
-      let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+      let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
       let children = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))
       return children.map { child in
         let attributes = try? child.resourceValues(forKeys: keys)
         let isFolder = attributes?.isDirectory ?? child.hasDirectoryPath
         var entry: [String: Any] = ["uri": child.absoluteString, "name": child.lastPathComponent, "folder": isFolder]
+        entry["symlink"] = attributes?.isSymbolicLink
         if !isFolder {
           entry["size"] = attributes?.fileSize
           entry["mime"] = UTType(filenameExtension: child.pathExtension)?.preferredMIMEType
