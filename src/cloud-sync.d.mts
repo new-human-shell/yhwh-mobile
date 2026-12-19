@@ -13,6 +13,7 @@ export function sync(
   options: {
     url: string, parse: (xml: string, url: string) => Remote[], decode: (data: string) => string,
     changed: () => void, conflict: (path: string) => void, progress: (n: number, path: string) => void,
+    reviewDeletes?: (items: { path: string; file?: Stat; etag?: string }[]) => boolean,
     busy: (path: string) => boolean, confirmDeletes?: boolean, compare?: boolean, maxDeletes?: number,
   },
 ): Promise<number>;

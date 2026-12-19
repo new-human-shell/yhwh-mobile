@@ -97,3 +97,58 @@ test('A partial listing cannot trigger a deletion even when deletion review was 
   assert.deepEqual(messages,['list','PROPFIND']);
   assert.equal(state['/local.md'].etag,'"old"');
 });
+
+import { queueSync, syncInBackground, reviewDeletes, pendingDeletes } from '../src/cloud-jobs.ts';
+
+test('A scheduled wake reloads paired folders, respects Samuel mode and isolates offline accounts', async () => {
+  const settings = {preferences:{samuel:false},clouds:[
+    {id:'offline',folder:{}}, {id:'browse only'}, {id:'online',folder:{}}
+  ]};
+  const controller = new AbortController();
+  const attempted = [];
+  const run = async cloud => {
+    attempted.push(cloud.id);
+    if (cloud.id === 'offline') throw Error('Offline');
+  };
+  await syncInBackground({...settings,preferences:{samuel:true}},controller.signal,run);
+  await syncInBackground({clouds:settings.clouds},controller.signal,run);
+  assert.deepEqual(attempted,[]);
+  assert.equal(await syncInBackground(settings,controller.signal,run),false);
+  assert.deepEqual(attempted,['offline','online']);
+  controller.abort();
+  await syncInBackground(settings,controller.signal,run);
+  assert.equal(attempted.length,2);
+});
+
+test('Resume waits for the suspended worker on the same cloud, even after a failed transfer', async () => {
+  const events = [];
+  let release;
+  const gate = new Promise(resolve=>{ release = resolve; });
+  const first = queueSync('one', async () => {
+    events.push('worker');
+    await gate;
+    throw Error('network lost');
+  });
+  const next = queueSync('one', async () => {events.push('resume');});
+  await queueSync('two', async () => {events.push('another account');});
+  assert.deepEqual(events,['worker','another account']);
+  release();
+  await assert.rejects(first,/network lost/);
+  await next;
+  assert.equal(events.at(-1),'resume');
+});
+
+test('Deletion approval covers the exact revisions and destination the user reviewed', () => {
+  const cloud = {id:'review',binding:'first'};
+  const files = [{path:'a.md',etag:'"v1"'},{path:'b.jpg',file:{size:31,mtime:1}}];
+  assert.equal(reviewDeletes(cloud,false)(files),false);
+  assert.match(pendingDeletes(cloud),/Delete remotely: a.md\nLocal trash: b.jpg/);
+  const approve=reviewDeletes(cloud,true);
+  assert.equal(approve([{path:'a.md',etag:'"v2"'},files[1]]),false);
+  assert.equal(approve([{path:'other.md',etag:'"v1"'},files[1]]),false);
+  reviewDeletes(cloud,false)(files);
+  assert.equal(reviewDeletes({...cloud,binding:'second'},true)(files),false);
+  reviewDeletes(cloud,false)(files);
+  assert.equal(reviewDeletes(cloud,true)([...files].reverse()),true);
+  assert.equal(pendingDeletes(cloud),'');
+});

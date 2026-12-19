@@ -34,3 +34,11 @@ passwords in SecureStore. Suspend cloud work in Samuel Mode. Never use
 root access for sync. Require confirmation before propagating deletions.
 Use `make sync-source` to refresh the checked-in sync algorithm from
 `../yhwh-cloud/box/sync.mjs`, then run the TypeScript and Node tests.
+
+Use the native picker or the current folder to pair a cloud. Give each new
+pairing a fresh binding. Keep previews out of recents and route the paired
+copy through the usual file editor. Stream attachments through private staging
+files. Prompt before publishing to the docs folder. Show deletion paths and
+recheck the reviewed versions before applying them. Preserve dirty drafts.
+Schedule checks after saves, on resume and every 20 seconds in the foreground.
+The OS controls when the background task runs.

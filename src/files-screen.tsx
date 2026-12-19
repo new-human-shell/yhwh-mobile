@@ -63,7 +63,8 @@ type DirectoryTrail = { folder?: Entry; anchor?: Entry; back: Entry[]; forward: 
 type DirectoryCommand = DirectoryDirection | 'parent' | 'open' | 'home' | 'location';
 type DirectoryShortcutEvent = { command: DirectoryCommand; focusedEntryId?: string };
 type Menu =
-  | { type: 'browse' | 'new' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'clouds' | 'prefix' | 'image-paths' }
+  | { type: 'browse' | 'new' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
+  | { type: 'clouds'; selected?: Cloud; picked?: Entry }
   | { type: 'ancestors'; entries: Entry[] }
   | { type: 'entry' | 'document' | 'photo'; entry: Entry }
   | { type: 'name' | 'properties'; entry: Entry }
@@ -895,6 +896,7 @@ export function FilesScreen() {
 
   async function writeDocument(tab: Section, doc: Document, entry = doc.entry) {
     await writeText(entry, doc.draft, doc.encoding, doc.original);
+    jobs.saved(entry);
     setDocuments(previous => {
       const current = previous[tab];
       if (current?.instance !== doc.instance) return previous;
@@ -1374,11 +1376,16 @@ export function FilesScreen() {
             onPress={() => { setPreference({ ascending: !prefs.ascending }); setMenu(undefined); }} />
         </View>}
         {menu?.type === 'clouds' && !prefs.samuel && <Clouds
-          clouds={saved.clouds} jobs={jobs}
+          clouds={saved.clouds} jobs={jobs} selected={menu.selected} picked={menu.picked}
+          choose={selected => closeMenuThen(() => void run(async () => {
+            const picked = await pickFolder();
+            setMenu({ type: 'clouds', selected, picked: picked ?? undefined });
+          }))}
+          external={(entry, mime) => closeMenuThen(() => void run(() => openDefaultApp(entry, mime)))}
           current={!atWelcome && folder && !folder.symlink && !isRootEntry(folder) && !isSessionFolder(folder)
             && folder.id !== device?.id && folder.uri !== 'file:///' ? folder : undefined}
           update={clouds => setSaved(state => ({...state, clouds}))}
-          open={entry => closeMenuThen(() => void run(async () => goTo(await resolveEntry(entry))))} />}
+          open={entry => closeMenuThen(() => openEntry(entry))} />}
         {menu?.type === 'settings' && <View style={styles.group}>
           {cloudAction}
           <RowAction icon={needsPrefixRepair ? TriangleAlert : Info} danger={needsPrefixRepair} label="Hey You! Click Me."

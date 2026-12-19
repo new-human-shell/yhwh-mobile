@@ -32,11 +32,20 @@ On iOS, choose a home folder in Files and use **cd → Add a device folder** to 
 
 ## Clouds
 
-Choose **cd → Connect to a cloud** or open the same action in Settings. Enter a server domain to browse its WebDAV folders, or a full folder address such as `https://yhwhs.cloud/dav/main/`. A tap opens a read-only text preview. Use **Open website** for the browser editor. Each cloud can use a different account. The password stays in the device's secure storage.
+Choose **cd → Connect to a cloud** or use **Settings**. Enter a server domain to browse its WebDAV folders, or enter a complete HTTPS address such as `https://yhwhs.cloud/dav/main/`. Each connection can use its own account. YHWH stores passwords in the device's secure storage.
 
-To work locally, first browse to a dedicated folder in YHWH. Choose **Clouds**, pick a remote folder and tap **Save this remote folder** if you started at the server root. Tap **Sync with** and confirm. All visible files in the selected folder will upload and remote files will download. Reopen the location from Clouds even when offline. Choose a different folder for each connection. Use only one sync application per folder.
+Open **Remote files** to browse without downloading a whole folder. Tap a file for a read-only preview. Text, images and videos open here. Page through PDFs on Android or tap **Preview PDF** for Quick Look on iOS. For other attachments, tap **Open in system app**. **Open website** takes you to the server in your browser.
 
-Sync checks for changes every 20 seconds while the app runs. Cloud status and manual retry are available in **Clouds**. When a file changes on both devices a conflict copy preserves the other revision. Deletions need confirmation. A server deletion renames the local file with a hidden `.trash-` prefix. **Stop sync** and **Forget cloud** leave the files in place. Samuel Mode pauses cloud access. Large files are buffered in memory in this shell. For larger attachments, use YHWH Cloud's native transfers.
+### Edit offline
+
+1. Open the cloud. If you started at the server root, open the folder you want and tap **Save this remote folder**.
+2. Tap **Choose a local folder** and select a dedicated folder. You can also browse to a folder in YHWH before opening Clouds.
+3. Tap **Sync with** and check the folder and server before confirming. All visible files and their subfolders sync both ways. Use a different local folder for each connection and only one sync app per folder. Hidden files and symlinks are skipped. **Files in `/dav/docs/` may become public.**
+4. In **Clouds**, select the connection and open its local folder even when offline. Edit and save files normally. From a remote preview, **Open local copy** opens the matching synced file.
+
+Saving a document schedules a sync. YHWH also checks when you return and every 20 seconds in the foreground. It requests background work with a minimum interval of 15 minutes. Android and iOS decide when to run it. Check status or tap **Sync now** in Clouds. Transfers use staging files so large attachments can stream to disk.
+
+If both copies change, look for a conflict copy. Review deletion paths and which side will change before tapping **Apply**. An approved server deletion moves the local copy to a hidden `.trash-` file. **Stop sync** and **Forget cloud** leave both folders in place. Samuel Mode pauses cloud access.
 
 ## Development
 

@@ -97,7 +97,7 @@ function mimeFor(name: string): string {
   return binaryMime;
 }
 
-function makeEntry(path: File | Directory, parent: Entry | null, name = labelFor(path), id = identity(path.uri)): Entry {
+export function makeEntry(path: File | Directory, parent: Entry | null, name = labelFor(path), id = identity(path.uri)): Entry {
   const folder = path instanceof Directory;
   let size: number | null = null;
   let modified: number | null = null;

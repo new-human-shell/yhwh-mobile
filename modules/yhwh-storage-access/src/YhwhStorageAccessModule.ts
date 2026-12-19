@@ -33,6 +33,7 @@ type StorageAccessModule = {
   movePath?(uri: string, parentUri: string, name: string): Promise<ListedEntry>;
   copyPathContents?(sourceUri: string, targetUri: string): Promise<void>;
   copyPathLink?(sourceUri: string, parentUri: string, name: string): Promise<ListedEntry>;
+  pdfPage?(fileUri: string, page: number): Promise<{ uri: string; pages: number }>;
   videoThumbnail?(fileUri: string): Promise<string | null>;
   sharedContentUri?(fileUri: string): Promise<string | null>;
   openFile?(contentUri: string, mimeType: string, chooser: boolean): Promise<'opened' | 'no-handler' | 'cannot-grant'>;

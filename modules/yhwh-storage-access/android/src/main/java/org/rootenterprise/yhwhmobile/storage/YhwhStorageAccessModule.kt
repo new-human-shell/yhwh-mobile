@@ -6,6 +6,9 @@ import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
@@ -189,6 +192,10 @@ class YhwhStorageAccessModule : Module() {
       }
     }
 
+    AsyncFunction("pdfPage") Coroutine { fileUri: String, page: Int ->
+      withContext(Dispatchers.IO) { pdfPage(Uri.parse(fileUri), page) }
+    }
+
     AsyncFunction("videoThumbnail") Coroutine { fileUri: String ->
       withContext(Dispatchers.IO) { videoThumbnail(Uri.parse(fileUri)) }
     }
@@ -307,6 +314,38 @@ class YhwhStorageAccessModule : Module() {
     val path = absolutePath(uri, "file")
     if (!OsConstants.S_ISREG(Os.stat(path).st_mode)) throw IOException("$path is not a regular file.")
     return File(path)
+  }
+
+  // Render only a staged cloud document, never a path supplied by the server.
+  // The preview owns this temporary directory and removes it on close.
+  private fun pdfPage(uri: Uri, index: Int): Map<String, Any> {
+    val file = regularFile(uri).canonicalFile
+    val dir = requireNotNull(file.parentFile)
+    require(dir.name.startsWith("view-") && dir.parentFile == appContext.applicationContext.cacheDir.canonicalFile)
+    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+      PdfRenderer(descriptor).use { renderer ->
+        require(index in 0 until renderer.pageCount) { "Page unavailable." }
+        val image = File(dir, ".page-$index.png")
+        if (!image.exists()) renderer.openPage(index).use { page ->
+          val scale = 1920.0 / maxOf(page.width, page.height).coerceAtLeast(1)
+          val bitmap = Bitmap.createBitmap((page.width * scale).toInt().coerceAtLeast(1),
+            (page.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+          try {
+            bitmap.eraseColor(Color.WHITE)
+            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+            image.outputStream().use {
+              if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException("Unable to render page.")
+            }
+          } catch (e: Exception) {
+            image.delete()
+            throw e
+          } finally {
+            bitmap.recycle()
+          }
+        }
+        return mapOf("uri" to Uri.fromFile(image).toString(), "pages" to renderer.pageCount)
+      }
+    }
   }
 
   private fun videoThumbnail(uri: Uri): String? {
