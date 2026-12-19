@@ -1475,7 +1475,7 @@ export function FilesScreen() {
           </View>
         )}
       </View>
-      <Sheet open={!!menu} title={
+      <Sheet open={!!menu} fullScreen={menu?.type === 'clouds'} title={
         menu?.type === 'command' ? (menu.command ? 'Edit command' : 'New command') :
         menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo' ? menu.entry.name :
           menu?.type === 'clouds' ? 'Clouds' : menu?.type === 'settings' ? 'Settings' : menu?.type === 'sort' ? 'Sort files' :

@@ -44,3 +44,8 @@ files. Prompt before publishing to the docs folder. Show deletion paths and
 recheck the reviewed versions before applying them. Preserve dirty drafts.
 Schedule checks after saves, on resume and every 20 seconds in the foreground.
 The OS controls when the background task runs.
+
+On Android, present Clouds in a full-screen React Native modal. Test with
+the software keyboard open. The embedded view in a Compose bottom sheet
+can disappear during sign-in when the keyboard changes the available height.
+Verify folder grants and background transfer with a disposable WebDAV account.

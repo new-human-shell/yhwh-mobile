@@ -57,19 +57,21 @@ export function RowAction({ icon: Icon, label, detail, onPress, danger }: {
   );
 }
 
-export function Sheet({ open, title, onClose, onAfterClose, children, tall, editingName, wrapTitle }: {
+export function Sheet({ open, title, onClose, onAfterClose, children, tall, fullScreen, editingName, wrapTitle }: {
   open: boolean;
   title: string;
   onClose: () => void;
   onAfterClose: () => void;
   children: ReactNode;
   tall?: boolean;
+  fullScreen?: boolean;
   editingName?: boolean;
   wrapTitle?: boolean;
 }) {
   return (
     // Start naming at the top of a fully expanded sheet, even when the previous menu was scrolled.
-    <NativeSheet open={open} tall={tall || editingName} background={colors.panel} onClose={onClose} onAfterClose={onAfterClose}>
+    <NativeSheet open={open} tall={tall || editingName} fullScreen={fullScreen} background={colors.panel}
+      onClose={onClose} onAfterClose={onAfterClose}>
       <View style={styles.sheetContent}>
         <View style={styles.sheetHeader}>
           <Text style={styles.sheetTitle} numberOfLines={wrapTitle ? undefined : 1}>{title}</Text>
