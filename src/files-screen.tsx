@@ -14,6 +14,7 @@ import {
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { archiveEntries } from './archive';
+import { dirtyEntries } from './cloud-jobs';
 import { Clouds, useClouds } from './clouds';
 import type { Cloud } from './cloud';
 import { moveVisibleItem } from './bookmarks';
@@ -354,7 +355,7 @@ export function FilesScreen() {
   const refresh = useCallback(() => setRevision(value => value + 1), []);
 
   const jobs = useClouds(saved.clouds, initialized && !prefs.samuel, refresh,
-    Object.values(documents).filter(doc => doc.draft !== doc.original).map(doc => doc.entry));
+    dirtyEntries(Object.values(documents)));
 
   function setPreference(update: Partial<Preferences>) {
     setSaved(state => ({ ...state, preferences: { ...state.preferences, ...update } }));

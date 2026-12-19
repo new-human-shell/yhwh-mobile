@@ -98,7 +98,7 @@ test('A partial listing cannot trigger a deletion even when deletion review was 
   assert.equal(state['/local.md'].etag,'"old"');
 });
 
-import { queueSync, syncInBackground, reviewDeletes, pendingDeletes } from '../src/cloud-jobs.ts';
+import { dirtyEntries, queueSync, syncInBackground, reviewDeletes, pendingDeletes } from '../src/cloud-jobs.ts';
 
 test('A scheduled wake reloads paired folders, respects Samuel mode and isolates offline accounts', async () => {
   const settings = {preferences:{samuel:false},clouds:[
@@ -151,4 +151,14 @@ test('Deletion approval covers the exact revisions and destination the user revi
   reviewDeletes(cloud,false)(files);
   assert.equal(reviewDeletes(cloud,true)([...files].reverse()),true);
   assert.equal(pendingDeletes(cloud),'');
+});
+
+test('Opening a synced folder after closing a tab keeps only the remaining unsaved drafts busy', () => {
+  const tabs = {
+    Browse: undefined,
+    Places: { entry: 'draft.md', original: 'before', draft: 'after' },
+    Recent: { entry: 'saved.md', original: 'saved', draft: 'saved' },
+  };
+  assert.deepEqual(dirtyEntries(Object.values(tabs)), ['draft.md']);
+  assert.deepEqual(dirtyEntries([undefined]), []);
 });

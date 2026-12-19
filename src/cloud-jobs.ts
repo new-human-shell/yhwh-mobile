@@ -1,6 +1,11 @@
 import type { Cloud } from './cloud';
 import type { Stat } from './cloud-sync.mjs';
 
+// Closing a tab leaves an explicit undefined slot in the editor's map.
+export function dirtyEntries<T>(tabs: Array<{ entry: T; original: string; draft: string } | undefined>) {
+  return tabs.flatMap(doc => doc && doc.draft !== doc.original ? [doc.entry] : []);
+}
+
 type Settings = { preferences?: { samuel?: boolean }; clouds?: Cloud[] };
 
 export async function syncInBackground(settings: Settings, signal: AbortSignal, run: (cloud: Cloud) => Promise<void>) {
