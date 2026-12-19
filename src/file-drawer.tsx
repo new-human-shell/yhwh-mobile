@@ -1,9 +1,11 @@
-import { ArrowUpDown, ChevronDown, ChevronRight, ChevronsUp, FileImage, FilePenLine, FileText, FileVideo, Folder, FolderPlus, PanelLeftClose, Settings } from 'lucide-react-native';
+import { ArrowUpDown, ChevronDown, ChevronRight, ChevronsUp, FileImage, FilePenLine, FileText, FileVideo, Folder, FolderPlus, Settings } from 'lucide-react-native';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-thumbnail';
+import { FolderCount, FolderDetails } from './folder-count';
 import type { Entry, Sort } from './files';
 import { isImage, isVideo, listEntries, sortEntries } from './files';
+import { PullToRefresh } from './pull-to-refresh';
 import { RenameField, type InlineRename } from './rename-field';
 import { colors, IconButton } from './ui';
 
@@ -14,8 +16,8 @@ const emptyBranches = new Map<string, Branch>();
 const noChildren: Entry[] = [];
 
 export function FileDrawer({
-  root, open, selected, revision, sort, ascending, showHidden, thumbnails, wrapNames, rename,
-  onOpenFile, onNewFile, onNewFolder, onSettings, onSort, onClose,
+  root, open, selected, revision, sort, ascending, showHidden, thumbnails, folderThumbnails, wrapNames, rename,
+  onOpenFile, onNewFile, onNewFolder, onSettings, onSort, onRefresh,
 }: {
   root: Entry;
   open: boolean;
@@ -25,6 +27,7 @@ export function FileDrawer({
   ascending: boolean;
   showHidden: boolean;
   thumbnails: boolean;
+  folderThumbnails: boolean;
   wrapNames: boolean;
   rename?: InlineRename;
   onOpenFile: (entry: Entry) => void;
@@ -32,7 +35,7 @@ export function FileDrawer({
   onNewFolder: (folder?: Entry) => void;
   onSettings: () => void;
   onSort: () => void;
-  onClose: () => void;
+  onRefresh: () => void;
 }) {
   const [expanded, setExpanded] = useState(() => new Set<string>());
   const requests = useMemo<BranchRequests>(() => ({ pending: new Set(), current: true }), [root.uri, revision]);
@@ -44,7 +47,7 @@ export function FileDrawer({
   const renameScroll = useRef<{ attempts: number; timer?: ReturnType<typeof setTimeout> }>({ attempts: 0 });
   const { visibleIds, onViewableItemsChanged } = useVisibleFileIds();
   const { fontScale } = useWindowDimensions();
-  const rowHeight = Math.max(46, Math.ceil(fontScale * 22 + 8));
+  const rowHeight = Math.max(46, Math.ceil(fontScale * 38 + 8));
   const renameParent = rename?.entry.parent;
 
   useEffect(() => {
@@ -127,12 +130,12 @@ export function FileDrawer({
     <View style={drawer.panel}>
       <View style={drawer.header}>
         <View style={drawer.heading}>
-          <Text style={drawer.title}>Files</Text>
           <Text numberOfLines={wrapNames ? undefined : 1} style={drawer.hint}>{creationFolder?.name ?? root.name}</Text>
         </View>
-        <IconButton icon={PanelLeftClose} label="Close file drawer" onPress={onClose} />
       </View>
-      <FlatList ref={listRef} data={rows} keyExtractor={({ entry }) => entry.id}
+      <PullToRefresh onRefresh={onRefresh} loading={open && !branches.has(root.id)}>
+        {scroll => <FlatList {...scroll} ref={listRef} data={rows} keyExtractor={({ entry }) => entry.id}
+        onLayout={() => { if (open && renamingIndex >= 0) scrollToName(renamingIndex); }}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={drawer.content}
         windowSize={7} viewabilityConfig={thumbnailVisibility} onViewableItemsChanged={onViewableItemsChanged}
@@ -156,19 +159,26 @@ export function FileDrawer({
           const selectedRow = entry.id === selected?.id || entry.id === creationFolder?.id;
           const rowStyle = [drawer.row, wrapNames ? { minHeight: rowHeight } : { height: rowHeight },
             { paddingLeft: 8 + Math.min(depth, 9) * 12 }];
-          const rowContent = <>
+          const visible = open && visibleIds.has(entry.id);
+          const renderContent = (count?: number | null, cover?: Entry) => <>
             {entry.folder ? <Ch size={16} color={colors.muted} /> : <View style={{ width: 16 }} />}
             <View style={drawer.glyph}>
-              <FileThumbnail entry={entry} size={25} enabled={open && thumbnails && visibleIds.has(entry.id)}>
+              <FileThumbnail entry={entry} cover={cover} size={25}
+                enabled={visible && (entry.folder ? folderThumbnails : thumbnails)}>
                 <Icon size={17} color={entry.folder ? colors.gold : colors.lavender} strokeWidth={1.55} />
               </FileThumbnail>
             </View>
             {editing ? <RenameField label="Folder name" name={entry.name} onFinish={editing.onFinish}
               onDraft={editing.onDraft} style={drawer.nameField} /> :
-              <Text numberOfLines={wrapNames ? undefined : 1} style={drawer.name}>{entry.name}</Text>}
+              <View style={{ flex: 1 }}>
+                <Text numberOfLines={wrapNames ? undefined : 1} style={drawer.name}>{entry.name}</Text>
+                {entry.folder && <FolderCount count={count} />}
+              </View>}
             {isExpanded && !branches.has(entry.id) && <ActivityIndicator size="small" color={colors.lavender} />}
             {isExpanded && branches.get(entry.id)?.error && <Text style={{ color: colors.danger }}>!</Text>}
           </>;
+          const rowContent = entry.folder ? <FolderDetails entry={entry} visible={visible} revision={revision}
+            showHidden={showHidden} wantCover={folderThumbnails}>{renderContent}</FolderDetails> : renderContent();
           if (editing) return <View style={rowStyle}>{rowContent}</View>;
           return (
             <Pressable accessibilityRole="button" accessibilityLabel={entry.name}
@@ -200,7 +210,8 @@ export function FileDrawer({
             </Pressable>
           );
         }}
-      />
+      />}
+      </PullToRefresh>
       <View style={drawer.tools}>
         <IconButton icon={FilePenLine} label="New file" onPress={() => onNewFile(creationFolder)} />
         <IconButton icon={FolderPlus} label="New folder" onPress={() => onNewFolder(creationFolder)} />
@@ -216,16 +227,15 @@ export function FileDrawer({
 const drawer = StyleSheet.create({
   panel: { flex: 1, backgroundColor: colors.rail, borderRightWidth: 1, borderColor: colors.line },
   header: {
-    flexDirection: 'row', alignItems: 'center', minHeight: 73, paddingHorizontal: 15,
+    flexDirection: 'row', alignItems: 'center', minHeight: 36, paddingHorizontal: 15,
     paddingLeft: 22, borderBottomWidth: 1, borderColor: colors.line,
   },
   heading: { flex: 1, gap: 3 },
-  title: { color: colors.text, fontSize: 23, fontWeight: '700' },
   hint: { color: colors.muted, fontSize: 13 },
   content: { paddingHorizontal: 10, paddingVertical: 10 },
   row: { gap: 7, borderRadius: 9, flexDirection: 'row', alignItems: 'center', paddingRight: 8, paddingVertical: 4 },
   glyph: { width: 25, height: 25, borderRadius: 5, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' },
-  name: { color: colors.text, fontSize: 15, flex: 1 },
+  name: { color: colors.text, fontSize: 15 },
   nameField: { fontSize: 15, flex: 1 },
   empty: { color: colors.muted, padding: 15 },
   tools: {

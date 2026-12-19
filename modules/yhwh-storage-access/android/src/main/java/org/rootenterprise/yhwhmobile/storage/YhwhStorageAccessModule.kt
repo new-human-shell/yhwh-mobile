@@ -100,6 +100,10 @@ class YhwhStorageAccessModule : Module() {
       root.release()
     }
 
+    AsyncFunction("localFolderSummary") Coroutine { folderUri: String, showHidden: Boolean, extensions: Set<String> ->
+      withContext(Dispatchers.IO) { localFolderSummary(Uri.parse(folderUri), showHidden, extensions) }
+    }
+
     AsyncFunction("listFolder") Coroutine { folderUri: String ->
       withContext(Dispatchers.IO) {
         val uri = Uri.parse(folderUri)

@@ -57,23 +57,26 @@ export function RowAction({ icon: Icon, label, detail, onPress, danger }: {
   );
 }
 
-export function Sheet({ open, title, onClose, onAfterClose, children, tall, wrapTitle }: {
+export function Sheet({ open, title, onClose, onAfterClose, children, tall, editingName, wrapTitle }: {
   open: boolean;
   title: string;
   onClose: () => void;
   onAfterClose: () => void;
   children: ReactNode;
   tall?: boolean;
+  editingName?: boolean;
   wrapTitle?: boolean;
 }) {
   return (
-    <NativeSheet open={open} tall={tall} background={colors.panel} onClose={onClose} onAfterClose={onAfterClose}>
+    // Start naming at the top of a fully expanded sheet, even when the previous menu was scrolled.
+    <NativeSheet open={open} tall={tall || editingName} background={colors.panel} onClose={onClose} onAfterClose={onAfterClose}>
       <View style={styles.sheetContent}>
         <View style={styles.sheetHeader}>
           <Text style={styles.sheetTitle} numberOfLines={wrapTitle ? undefined : 1}>{title}</Text>
           <IconButton icon={X} label="Close menu" onPress={onClose} />
         </View>
-        <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetScroll}>
+        <ScrollView key={editingName ? 'name' : 'menu'} nestedScrollEnabled automaticallyAdjustKeyboardInsets
+          keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetScroll}>
           {children}
         </ScrollView>
       </View>

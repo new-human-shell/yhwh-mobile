@@ -82,6 +82,48 @@ internal fun canonicalLocalPath(uri: Uri): String {
   return file.canonicalPath
 }
 
+internal fun localFolderSummary(uri: Uri, showHidden: Boolean, extensions: Set<String>): Map<String, Any> {
+  val path = absolutePath(uri, "file")
+  val folder = File(path)
+  var count = 0
+  var cover: Map<String, Any>? = null
+  var firstName: String? = null
+
+  // Count and pick the first eligible name in one pass. Only stat possible
+  // improvements, and skip metadata entirely when previews are disabled.
+  fun visit(name: String) {
+    if (!showHidden && name.startsWith('.')) return
+    count++
+    val best = firstName
+    if (extensions.isEmpty() || (best != null && name >= best)) return
+    if (name.substringAfterLast('.', "").lowercase() !in extensions) return
+    val child = File(folder, name)
+    try {
+      val info = Os.lstat(child.path)
+      if (!OsConstants.S_ISREG(info.st_mode) || info.st_size == 0L || !child.canRead()) return
+      cover = pathMetadata(Uri.fromFile(child), child.path, info.st_mode, info.st_size, info.st_mtime * 1000)
+      firstName = name
+    } catch (_: ErrnoException) {
+      // The child may have disappeared or be inaccessible. Keep counting.
+    } catch (_: SecurityException) {
+      // A child can have more restrictive permissions than its parent.
+    }
+  }
+
+  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+    Files.newDirectoryStream(folder.toPath()).use { entries ->
+      entries.forEach { visit(it.fileName.toString()) }
+    }
+  } else {
+    val names = folder.list() ?: throw IOException("Cannot read $path.")
+    names.forEach(::visit)
+  }
+  return buildMap {
+    put("count", count)
+    cover?.let { put("cover", it) }
+  }
+}
+
 internal fun listLocalFolder(uri: Uri): List<Map<String, Any>> {
   val path = absolutePath(uri, "file")
   val folder = File(path)
