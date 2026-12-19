@@ -36,6 +36,16 @@ On iOS, choose a home folder in Files and use **cd → Add a device folder** to 
 
 **Samuel Mode** is an opt-in sandbox in Settings. It confines browsing and file operations to YHWH's own Documents folder and maintains its own startup folder. The sandbox includes files saved under App files in earlier versions.
 
+## Clouds
+
+In **cd** or **Settings**, choose **Connect to a cloud**. New connections start at `https://yhwhs.cloud/dav/`. Use that address or enter your own domain or HTTPS WebDAV collection URL, then enter your account details. Saved connections keep their original address. A domain opens its `/dav/` directory. The account password goes in Android Keystore-backed storage or iOS Keychain. Open **Clouds** to add more accounts, browse the remote folders, preview text, open a file in another app, or sign in to the website separately.
+
+To keep a folder on your phone, open a local directory in Browse. Go to **⋮ → Clouds**, choose an account, browse to the remote directory, then **Choose a local folder**. Select a directory or create **Horeb**, then tap **Sync here**. Check both paths before confirming. Existing visible files in the local folder will upload. Each profile pairs one remote directory with one local directory. Add the account again for another pair. Samuel Mode uses a separate set of connections confined to its sandbox.
+
+Work with local files as usual. Open the cloud icon in the file list for progress, pause, retry or disconnect. Sync runs while you use the app and resumes when you return. The operating system can suspend transfers while the app is closed. Unlinking or forgetting a cloud leaves both copies in place. A server that changes a file while you edit it can produce a second file with `(conflict …)` in its name. Deletions sync both ways. Remote deletions move the local copy into `.yhwh-trash` under the linked directory. Large batches of deletions pause for review.
+
+Use a regular folder on device storage or a persistent Files grant. Root access, symlinks, dot files, special files and empty folders are outside sync. WebDAV needs strong ETags and conditional writes. The phone transfers files up to 64 MiB each. Use a native build for the new storage and credential modules.
+
 ## Development
 
 Use Node.js 22.13 or later. From this directory, run `npm ci` and `npm run typecheck`. Run `npm start` for Metro. With the platform toolchain installed, use `npx expo run:android --variant release` or `npx expo run:ios` to build and run locally. The `android-preview` and `ios-simulator` profiles in [eas.json](eas.json) build an installable Android APK and an iOS simulator development client.

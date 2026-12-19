@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { shareAsync } from 'expo-sharing';
 import {
   Archive, ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Bookmark, CheckSquare, ChevronLeft, ChevronRight, ChevronUp,
-  Clock, Code2, Copy, EllipsisVertical, ExternalLink, Eye, EyeOff, FilePenLine, Folder, FolderInput, FolderOpen,
+  Clock, Cloud, CloudAlert, CloudCheck, CloudSync, Code2, Copy, EllipsisVertical, ExternalLink, Eye, EyeOff, FilePenLine, Folder, FolderInput, FolderOpen,
   FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, Shield,
   Info, RefreshCw, Scissors, Search, Settings, Share2, Square, Trash2, TriangleAlert, Type, X,
 } from 'lucide-react-native';
@@ -17,6 +17,8 @@ import { archiveEntries } from './archive';
 import { moveVisibleItem } from './bookmarks';
 import { BinDrawer } from './bin-drawer';
 import { FileList } from './browser';
+import { Clouds } from './clouds';
+import { useCloudSync, type Cloud as CloudProfile } from './cloud-sync';
 import { CommandEditor } from './command-editor';
 import { checkPreview, planCommand, type FileCommand } from './file-commands';
 import { matchesGlob, searchMatcher } from './glob';
@@ -54,6 +56,7 @@ type Preferences = {
 type SavedState = {
   preferences: Preferences; bookmarks: Entry[]; recent: Entry[]; pins: Entry[];
   commands: FileCommand[];
+  clouds?: CloudProfile[];
   home?: Entry; startup?: Entry; samuelStartup?: Entry;
 };
 type EditName = { entry: Entry; surface: 'title' | 'list' | 'drawer'; draft: string };
@@ -69,6 +72,7 @@ type DirectoryCommand = DirectoryDirection | 'parent' | 'open' | 'home' | 'locat
 type DirectoryShortcutEvent = { command: DirectoryCommand; focusedEntryId?: string };
 type Menu =
   | { type: 'browse' | 'new' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
+  | { type: 'clouds'; id?: string }
   | { type: 'command'; command?: FileCommand }
   | { type: 'ancestors'; entries: Entry[] }
   | { type: 'entry' | 'document' | 'photo'; entry: Entry }
@@ -272,6 +276,7 @@ export function FilesScreen() {
     if (!initialized) return;
     void saveState({
       preferences: saved.preferences,
+      clouds: saved.clouds,
       home: saved.home,
       startup: saved.startup,
       samuelStartup: saved.samuelStartup,
@@ -347,6 +352,10 @@ export function FilesScreen() {
   const drawerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: (progress.get() - 1) * drawerWidth }] }));
 
   const refresh = useCallback(() => setRevision(value => value + 1), []);
+
+  const clouds = useMemo(() => (saved.clouds ?? []).filter(cloud => cloud.samuel === prefs.samuel),
+    [saved.clouds, prefs.samuel]);
+  const sync = useCloudSync(clouds, initialized, revision, refresh);
 
   function setPreference(update: Partial<Preferences>) {
     setSaved(state => ({ ...state, preferences: { ...state.preferences, ...update } }));
@@ -1264,6 +1273,10 @@ export function FilesScreen() {
       imageEnvironment={imageEnvironment} imageLocation={imageLocation}
       onDraft={draft => updateDocument({ draft })} onSave={saveDocument} />
   );
+  const currentCloud = currentEntry && clouds.find(cloud => cloud.link && isWithin(currentEntry, cloud.link.local));
+  const transfer = currentCloud && sync.status[currentCloud.id];
+  const cloudAction = <RowAction icon={Cloud} label={clouds.length ? 'Clouds' : 'Connect to a cloud'}
+    detail={clouds.length ? clouds.length + ' connected' : undefined} onPress={() => setMenu({ type: 'clouds' })} />;
   const addDeviceFolder = Platform.OS === 'ios' && !prefs.samuel &&
     <RowAction icon={FolderOpen} label="Add a device folder" onPress={attachFolder} />;
   const rootAction = rootAccess && <RowAction icon={Shield}
@@ -1346,6 +1359,10 @@ export function FilesScreen() {
                     currentResults?.limited ? '1,000+ · Refine search' :
                     currentResults?.pending ? contents.length + ' found…' :
                     contents.length + (contents.length === 1 ? ' item' : ' items')}</Text>
+                  {currentCloud && <IconButton
+                    label={currentCloud.paused ? 'Cloud sync paused' : transfer?.text ?? 'Cloud settings'}
+                    icon={currentCloud.paused || !transfer ? Cloud : transfer.error ? CloudAlert : transfer.busy ? CloudSync : CloudCheck}
+                    onPress={() => setMenu({ type: 'clouds', id: currentCloud.id })} />}
                   <Pressable accessibilityRole="button" accessibilityLabel="Sort files" onPress={() => setMenu({ type: 'sort' })}
                     style={screen.sort}>
                     <Text style={screen.sortText}>{sortLabel}</Text>
@@ -1377,7 +1394,8 @@ export function FilesScreen() {
                   onReorder={section === 'Places' ? reorderPlaces : undefined}
                   selection={selectionIds} onSelect={selectEntry}
                   onPress={entry => openEntry(entry, section === 'Browse')} onMore={rowMenu} onRefresh={refresh} />
-                {section === 'Places' && addDeviceFolder && <View style={screen.placesActions}>
+                {section === 'Places' && <View style={screen.placesActions}>
+                  {cloudAction}
                   {addDeviceFolder}
                 </View>}
               </View>
@@ -1463,6 +1481,7 @@ export function FilesScreen() {
         )}
       </View>
       <Sheet open={!!menu} title={
+        menu?.type === 'clouds' ? 'Clouds' :
         menu?.type === 'command' ? (menu.command ? 'Edit command' : 'New command') :
         menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo' ? menu.entry.name :
           menu?.type === 'settings' ? 'Settings' : menu?.type === 'sort' ? 'Sort files' :
@@ -1476,8 +1495,14 @@ export function FilesScreen() {
       } onClose={() => setMenu(undefined)} onAfterClose={finishMenuDismissal}
         wrapTitle={prefs.wrapNames && (menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo')}
         editingName={menu?.type === 'name' || menu?.type === 'archive'}
-        tall={menu?.type === 'command' || menu?.type === 'settings' || menu?.type === 'destination' ||
+        tall={menu?.type === 'clouds' || menu?.type === 'command' || menu?.type === 'settings' || menu?.type === 'destination' ||
           menu?.type === 'entry' || menu?.type === 'image-paths'}>
+        {menu?.type === 'clouds' && <Clouds clouds={clouds} initialId={menu.id} folder={actionFolder} home={home} samuel={prefs.samuel}
+          sync={sync} onOpen={dir => closeMenuThen(() => goTo(dir))}
+          onSave={cloud => setSaved(before => ({
+            ...before, clouds: [cloud, ...(before.clouds ?? []).filter(item => item.id !== cloud.id)],
+          }))}
+          onForget={id => setSaved(before => ({ ...before, clouds: before.clouds?.filter(item => item.id !== id) }))} />}
         {menu?.type === 'command' && <CommandEditor command={menu.command} showHidden={prefs.hidden}
           folders={[actionFolder, home, trail.anchor, ...places, root].filter((item): item is Entry => !!item?.folder)}
           onSave={saveCommand} />}
@@ -1492,6 +1517,7 @@ export function FilesScreen() {
             setMenu(undefined);
           }} />}
           {section !== 'Places' && addDeviceFolder}
+          {cloudAction}
           {actionFolder && <>
             <RowAction icon={Bookmark}
               label={saved.bookmarks.some(item => item.id === actionFolder.id) ? 'Remove folder bookmark' : 'Bookmark this folder'}
@@ -1529,6 +1555,7 @@ export function FilesScreen() {
             onPress={() => { setPreference({ ascending: !prefs.ascending }); setMenu(undefined); }} />
         </View>}
         {menu?.type === 'settings' && <View style={styles.group}>
+          {cloudAction}
           <RowAction icon={needsPrefixRepair ? TriangleAlert : Info} danger={needsPrefixRepair} label="Hey You! Click Me."
             detail={needsPrefixRepair ? 'PREFIX needs attention' : undefined}
             onPress={() => { setPathError(''); setMenu({ type: 'questions' }); }} />

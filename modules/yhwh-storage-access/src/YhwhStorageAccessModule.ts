@@ -14,6 +14,10 @@ export type ListedEntry = {
 };
 
 type StorageAccessModule = {
+  cloudList(uri: string): Promise<Array<{ path: string; rev: string }>>;
+  cloudRead(uri: string, path: string, expected: string): Promise<Uint8Array<ArrayBuffer>>;
+  cloudWrite(uri: string, path: string, expected: string | null, data: Uint8Array<ArrayBuffer>): Promise<string>;
+  cloudTrash(uri: string, path: string, expected: string): Promise<void>;
   imageEnvironment?(): Promise<ImageEnvironment>;
   evaluateShellPath?(expression: string, cwd: string | null, home: string | null, environment: ImageEnvironment): Promise<string>;
   getHome?(): Promise<string | null>;

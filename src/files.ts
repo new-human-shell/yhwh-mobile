@@ -757,10 +757,11 @@ export async function openEntryIn(entry: Entry): Promise<void> {
 type StateRecord<T> = { revision: number; value: T };
 let stateWrites: Promise<void> = Promise.resolve();
 
-function stateFiles(): File[] {
+function stateFiles(base: string): File[] {
+  if (!/^[a-z0-9-]+$/i.test(base)) throw new Error('Invalid state filename.');
   const state = new Directory(Paths.document, '.yhwh');
   state.create({ idempotent: true, intermediates: true });
-  return [new File(state, 'state-0.json'), new File(state, 'state-1.json')];
+  return [new File(state, base + '-0.json'), new File(state, base + '-1.json')];
 }
 
 async function readStateFile<T>(file: File): Promise<StateRecord<T> | undefined> {
@@ -774,9 +775,9 @@ async function readStateFile<T>(file: File): Promise<StateRecord<T> | undefined>
   return undefined;
 }
 
-export async function loadState<T>(fallback: T): Promise<T> {
+export async function loadState<T>(fallback: T, base = 'state'): Promise<T> {
   await stateWrites;
-  const records = await Promise.all(stateFiles().map(readStateFile<T>));
+  const records = await Promise.all(stateFiles(base).map(readStateFile<T>));
   const latest = records.reduce<StateRecord<T> | undefined>(
     (current, record) => record && (!current || record.revision > current.revision) ? record : current,
     undefined,
@@ -784,14 +785,19 @@ export async function loadState<T>(fallback: T): Promise<T> {
   return latest ? latest.value : fallback;
 }
 
-export function saveState<T>(state: T): Promise<void> {
+export function saveState<T>(state: T, base = 'state'): Promise<void> {
   const value = JSON.stringify(state);
   const write = stateWrites.then(async () => {
-    const slots = stateFiles();
+    const slots = stateFiles(base);
     const records = await Promise.all(slots.map(readStateFile));
     const revision = Math.max(-1, ...records.map(record => record?.revision ?? -1)) + 1;
     await slots[revision % slots.length].write(`{"revision":${revision},"value":${value}}`);
   });
   stateWrites = write.catch(() => {});
   return write;
+}
+
+export async function forgetSyncState(id: string) {
+  await stateWrites;
+  for (const slot of stateFiles('cloud-' + id)) if (slot.exists) slot.delete();
 }

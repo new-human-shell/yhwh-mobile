@@ -35,6 +35,7 @@
           "supportsOpeningDocumentsInPlace": true
         }
       ],
+      "expo-secure-store",
       "expo-sharing",
       "expo-image",
       "expo-video",

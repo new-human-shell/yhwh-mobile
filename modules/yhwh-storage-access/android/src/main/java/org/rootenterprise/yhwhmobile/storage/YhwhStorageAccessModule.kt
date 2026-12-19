@@ -77,6 +77,22 @@ class YhwhStorageAccessModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("YhwhStorageAccess")
 
+    AsyncFunction("cloudList") Coroutine { uri: String ->
+      withContext(Dispatchers.IO) { CloudFiles(uri).list() }
+    }
+
+    AsyncFunction("cloudRead") Coroutine { uri: String, path: String, expected: String ->
+      withContext(Dispatchers.IO) { CloudFiles(uri).read(path, expected) }
+    }
+
+    AsyncFunction("cloudWrite") Coroutine { uri: String, path: String, expected: String?, data: ByteArray ->
+      withContext(Dispatchers.IO) { CloudFiles(uri).write(path, expected, data) }
+    }
+
+    AsyncFunction("cloudTrash") Coroutine { uri: String, path: String, expected: String ->
+      withContext(Dispatchers.IO) { CloudFiles(uri).trash(path, expected) }
+    }
+
     AsyncFunction("imageEnvironment") {
       imageVariables.mapNotNull { name -> System.getenv(name)?.let { name to it } }.toMap()
     }

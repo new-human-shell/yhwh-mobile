@@ -14,6 +14,22 @@ public final class YhwhStorageAccessModule: Module {
   public func definition() -> ModuleDefinition {
     Name("YhwhStorageAccess")
 
+    AsyncFunction("cloudList") { (root: URL) throws -> [[String: String]] in
+      try CloudFiles(root).list()
+    }.runOnQueue(folderQueue)
+
+    AsyncFunction("cloudRead") { (root: URL, path: String, expected: String) throws -> Data in
+      try CloudFiles(root).read(path, expected: expected)
+    }.runOnQueue(folderQueue)
+
+    AsyncFunction("cloudWrite") { (root: URL, path: String, expected: String?, bytes: Data) throws -> String in
+      try CloudFiles(root).write(path, expected: expected, data: bytes)
+    }.runOnQueue(folderQueue)
+
+    AsyncFunction("cloudTrash") { (root: URL, path: String, expected: String) throws in
+      try CloudFiles(root).trash(path, expected: expected)
+    }.runOnQueue(folderQueue)
+
     AsyncFunction("imageEnvironment") {
       let names: Set<String> = ["IMAGE_PATH", "IMAGE_PATH_IS_RECURSIVE", "PREFIX", "PREFIXES"]
       return ProcessInfo.processInfo.environment.filter { names.contains($0.key) }
