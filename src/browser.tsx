@@ -1,9 +1,10 @@
 import { Archive, CheckCircle2, Circle, File, FileCode, FileImage, FileMusic, FileText, FileVideo, Folder, GripVertical, MoreVertical } from 'lucide-react-native';
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useReducedMotion } from 'react-native-reanimated';
+import { useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import ReorderableList, { useReorderableDrag } from 'react-native-reorderable-list';
+import { scheduleOnRN } from 'react-native-worklets';
 import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-thumbnail';
 import { FolderCount, FolderDetails } from './folder-count';
 import type { Entry } from './files';
@@ -32,20 +33,38 @@ function sizeLabel(size: number | null) {
 
 type Move = (from: number, to: number) => void;
 
-function BookmarkHandle({ name, index, count, move }: {
-  name: string; index: number; count: number; move: Move;
+function BookmarkTarget({ item, index, count, move, open, select, onHold, children }: {
+  item: Entry; index: number; count: number; move: Move; children: ReactNode;
+  open: (item: Entry) => void; select: (item: Entry) => void; onHold: (body: boolean) => void;
 }) {
   const drag = useReorderableDrag();
-  return <Pressable accessibilityRole="adjustable" accessibilityLabel={'Reorder ' + name}
-    accessibilityValue={{ min: 1, now: index + 1, max: count }}
-    accessibilityActions={[{ name: 'decrement', label: 'Move up' }, { name: 'increment', label: 'Move down' }]}
-    onAccessibilityAction={({ nativeEvent }) => {
-      if (nativeEvent.actionName === 'increment' && index < count - 1) move(index, index + 1);
-      if (nativeEvent.actionName === 'decrement' && index > 0) move(index, index - 1);
-    }}
-    onPressIn={drag} style={({ pressed }) => [styles.icon, pressed && styles.highlight]}>
-    <GripVertical size={22} color={colors.muted} />
-  </Pressable>;
+  function hold(body: boolean) {
+    onHold(body);
+    confirmLongPress();
+    drag();
+  }
+  return <>
+    <Pressable accessibilityRole="adjustable" accessibilityLabel={'Reorder ' + item.name}
+      accessibilityValue={{ min: 1, now: index + 1, max: count }}
+      accessibilityActions={[{ name: 'decrement', label: 'Move up' }, { name: 'increment', label: 'Move down' }]}
+      onAccessibilityAction={({ nativeEvent }) => {
+        if (nativeEvent.actionName === 'increment' && index < count - 1) move(index, index + 1);
+        if (nativeEvent.actionName === 'decrement' && index > 0) move(index, index - 1);
+      }}
+      delayLongPress={longPressDelay} onLongPress={() => hold(false)}
+      style={({ pressed }) => [styles.icon, pressed && styles.highlight]}>
+      <GripVertical size={22} color={colors.muted} />
+    </Pressable>
+    <Pressable accessibilityRole="button" accessibilityLabel={item.name}
+      accessibilityHint="Hold and drag to reorder, or hold and release to select"
+      accessibilityActions={[{ name: 'select', label: 'Select' }]}
+      onAccessibilityAction={({ nativeEvent }) => { if (nativeEvent.actionName === 'select') select(item); }}
+      testID={item.folder ? 'directory-entry:' + item.id : undefined}
+      onPress={() => open(item)} delayLongPress={longPressDelay} onLongPress={() => hold(true)}
+      style={({ pressed }) => [file.target, pressed && styles.highlight]}>
+      {children}
+    </Pressable>
+  </>;
 }
 
 export function FileList({ entries, list, folderId, loading, empty, error, grid, search, thumbnails, folderThumbnails, wrapNames, revision, showHidden,
@@ -80,6 +99,14 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
   // Keep the new row in view during editing. The current sort order applies
   // again when the name is accepted.
   const displayed = rename ? [rename.entry, ...entries.filter(item => item.id !== renamingId)] : entries;
+  const reorderable = !!onReorder && !selection.size && displayed.length > 1 && !rename;
+  const [dragging, setDragging] = useState(false);
+  const selectOnRelease = useSharedValue(false);
+
+  function finishDrag(index: number) {
+    setDragging(false);
+    if (reorderable && displayed[index]) onSelect(displayed[index]);
+  }
 
   useLayoutEffect(() => {
     if (renamingId) listRef.current?.scrollToOffset({ offset: 0, animated: false });
@@ -115,9 +142,12 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
       showHidden={showHidden} wantCover={folderThumbnails}>{renderContent}</FolderDetails> : renderContent();
     return (
       <View style={grid ? [file.tile, { width: `${100 / columns}%` }] : [file.row, checked && file.checked]}>
-        {onReorder && !selection.size && displayed.length > 1 &&
-          <BookmarkHandle name={item.name} index={index} count={displayed.length} move={onReorder} />}
-        {editing ? <View style={targetStyle}>{itemContent}</View> : (
+        {reorderable && onReorder ? (
+          <BookmarkTarget item={item} index={index} count={displayed.length} move={onReorder}
+            open={onPress} select={onSelect} onHold={body => selectOnRelease.set(body)}>
+            {itemContent}
+          </BookmarkTarget>
+        ) : editing ? <View style={targetStyle}>{itemContent}</View> : (
           <Pressable accessibilityRole="button" accessibilityLabel={item.name}
             testID={item.folder ? 'directory-entry:' + item.id : undefined}
             accessibilityState={{ selected: checked }} onPress={() => selection.size ? onSelect(item) : onPress(item)}
@@ -143,9 +173,24 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
   };
 
   if (onReorder) {
+    // Give the row a chance to start dragging before the pan takes over on
+    // Android. Ordinary swipes can still scroll or pull to refresh.
     return <GestureHandlerRootView style={{ flex: 1 }}>
-      <ReorderableList {...common} dragEnabled={!selection.size && displayed.length > 1}
-        refreshControl={<RefreshControl refreshing={loading} onRefresh={onRefresh}
+      <ReorderableList {...common} dragEnabled={reorderable} panActivateAfterLongPress={longPressDelay + 20}
+        onDragStart={() => {
+          'worklet';
+          scheduleOnRN(setDragging, true);
+        }}
+        onIndexChange={() => {
+          'worklet';
+          // Returning a drag to its original slot cancels it without selecting.
+          selectOnRelease.set(false);
+        }}
+        onDragEnd={({ from, to }) => {
+          'worklet';
+          scheduleOnRN(finishDrag, from === to && selectOnRelease.get() ? from : -1);
+        }}
+        refreshControl={<RefreshControl enabled={!dragging} refreshing={loading} onRefresh={onRefresh}
           colors={[colors.lavender]} progressBackgroundColor={colors.panel} tintColor={colors.lavender} />}
         animationDuration={reducedMotion ? 0 : 150}
         cellAnimations={{ transform: [], opacity: 1, backgroundColor: colors.raised }}

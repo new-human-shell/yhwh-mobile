@@ -123,6 +123,12 @@ class YhwhStorageAccessModule : Module() {
       }
     }
 
+    AsyncFunction("rotateImage") Coroutine { uri: String, turns: Int, size: Double?, modified: Double? ->
+      withContext(Dispatchers.IO) {
+        rotateLocalImage(appContext.applicationContext, Uri.parse(uri), turns, size?.toLong(), modified?.toLong())
+      }
+    }
+
     AsyncFunction("canonicalPath") Coroutine { pathUri: String ->
       withContext(Dispatchers.IO) {
         val uri = Uri.parse(pathUri)

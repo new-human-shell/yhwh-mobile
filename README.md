@@ -1,14 +1,16 @@
 # YHWH Mobile
 
-YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. Welcome and Browse share the same bottom bar with **~**, **cd**, **history**, **set**, and **+ New**. Tap **+ New** to choose **creat** or **mkdir**. Drag the grip on a **cd** bookmark to change its position. The order is saved. Use **Remove bookmark** to forget a shortcut. The **cd** menu and selection bar leave out **Delete**. Use **history → Clear history** to clear the visible list of recent files. The house icon goes to the device home from any screen. Choose a startup folder in Settings or from a folder's menu to open it directly on launch. On Welcome, **set**, **creat**, **mkdir** and search use that folder, or Home by default.
+YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. The bottom bar starts with **~**, **cd**, **history**, **+ New** and **Settings**. In **Settings → Bottom bar**, hold and drag to reorder shortcuts, tap − to remove one or add an action from the list. Scroll the bar sideways if needed. Settings always stays on the right. Tap **+ New** to choose **File** or **Folder**.
 
-In Browse, the **＜ ＞ ∧ ～ ＠ /** row steps through this session's directory history, opens the parent or home, jumps to the working bookmark, or opens the filesystem or granted folder root. The working bookmark starts at the first folder. Tap **＠ set** in the bottom bar to mark the current folder, then tap **＠** in the top row to return to it. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected item, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
+In **cd**, hold a bookmark or its grip and drag to move it. Hold and release a bookmark without moving to select it. The order is saved. Use **Remove bookmark** to forget a shortcut. The **cd** menu and selection bar leave out **Delete**. Use **history → Clear history** to clear the visible list of recent files. Choose a startup folder in Settings or from a folder's menu to open it directly on launch. On Welcome, **Set**, **File**, **Folder** and search use that folder, or Home by default.
+
+The navigation row above the file list has **Goto ＠**, **Back**, **Forward**, **Up**, **Home** and **Set ＠**. The working bookmark starts at the first folder. Tap **Set ＠** on the right to mark the current folder, then **Goto ＠** on the left to return to it. With a hardware keyboard, use Alt+Left or Backspace to go back, Alt+Right to go forward, Alt+Up to open the parent, Alt+Down to open the focused or selected item, Alt+Home to open home, and Ctrl+L to enter a path. On Apple keyboards, Alt is Option.
 
 The top-left button opens **~/bin**. Tap **+** to name a command, choose Copy or Move, enter a pattern like `*.jpg`, and pick the source and destination folders. Tap a saved command to preview the matches and confirm the transfer. Hold and drag to reorder commands. The **Files** tab opens the file tree.
 
 Patterns match file names in the source folder only. They are case sensitive. Use `*` for any number of characters, `?` for one, and `[0-9]` for one digit. Start the pattern with a dot to match hidden names. Commands skip folders, symbolic links and names already in the destination.
 
-**creat** opens a new file with its name selected. Type the full name, such as `Makefile`, `hello.c`, or `notes.md`. No extension is added. **mkdir** selects the new folder name in the list or drawer where you created it. Both use **Nameless**, then **Nameless 1**, and so on as needed. Tap the body to start writing, or tap a Nameless title later to rename it. Use the file menu to switch views, pin a file, or manage it.
+**File** opens a new file with its name selected. Type the full name, such as `Makefile`, `hello.c`, or `notes.md`. No extension is added. **Folder** selects the new folder name in the list or drawer where you created it. Both use **Nameless**, then **Nameless 1**, and so on as needed. Tap the body to start writing, or tap a Nameless title later to rename it. Use the file menu to switch views, pin a file, or manage it.
 
 Markdown opens in **Live Preview**. Tap a heading, paragraph, or other block to edit its Markdown in place. The top-right view button switches between Live Preview and **Reading view**. Choose **Source mode** in the file menu for whole-file editing and selections. **Save** writes the draft in either editing mode.
 
@@ -20,17 +22,21 @@ Tap the magnifying glass to search filenames in the current folder and its subfo
 
 Tap a text file to edit it in **Source mode**. YHWH reads the contents, so extensionless files such as `Makefile` and scripts or TeX with unfamiliar names open the same way. The editor handles files up to 2 MiB and preserves UTF-8, UTF-16, and UTF-32 encodings it recognizes from the byte-order mark or byte pattern. If the file changed on disk, YHWH keeps the draft open for review.
 
+In the gallery, pinch to zoom or double-tap to zoom in and back out. Drag to pan when zoomed. At normal size, swipe between photos, or use the filmstrip at any size.
+
+On Android, **Rotate clockwise** previews a quarter turn. Leaving the image, closing the viewer or opening photo actions saves the rotation to the original local file. Four turns cancel. JPEG uses EXIF orientation without recompression. PNG and still WebP (Android 11+) are re-encoded at full size and may lose metadata. The app skips unsupported formats and refuses to overwrite animated images, 16-bit PNGs, links and files changed since opening.
+
 Other files open through Android's app association or the iOS **Open In** menu, with Quick Look when iOS has no associated app. Use **Open in** in the file menu to choose an app, or **View in gallery** to browse nearby images.
 
 Touch and hold a file or folder for 400 ms to select it. A short pulse confirms the selection on devices with haptics enabled. The bottom bar offers **Copy**, **Cut**, **Delete**, **Rename**, and **More**. After Copy or Cut, browse to the destination and use the paste bar. **More** includes file properties, bookmarks, and ZIP compression.
 
 ## Storage
 
-On Android, tap **/** above the file list to open the filesystem root, or press **Ctrl+L** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. When **All files access** is missing, YHWH asks for it at startup. Allow access in Android settings and return to the app. If you declined, tap **Retry** to reopen the request.
+On Android, press **Ctrl+L** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. When **All files access** is missing, YHWH asks for it at startup. Allow access in Android settings and return to the app. If you declined, tap **Retry** to reopen the request.
 
 Choose **Open shell path** to give Android's system shell an expression such as `"$PWD/Download"` or `"$(pwd)/Download"`. The shell runs with YHWH's normal app permissions.
 
-On a rooted Android device, tap **Enable root access** in **Open path** or **Settings** and approve YHWH in your superuser manager. **/** and **Open path** then use your root session for browsing and file operations. Turn it off in Settings or the path dialog. Enable it again after restarting the app.
+On a rooted Android device, tap **Enable root access** in **Open path** or **Settings** and approve YHWH in your superuser manager. **Open path** then uses your root session for browsing and file operations. Turn it off in Settings or the path dialog. Enable it again after restarting the app.
 
 On iOS, choose a home folder in Files and use **cd → Add a device folder** to add more locations. YHWH remembers each grant when the provider supports bookmarks.
 
