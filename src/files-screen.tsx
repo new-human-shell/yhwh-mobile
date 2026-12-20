@@ -2,13 +2,13 @@ import { requireOptionalNativeModule } from 'expo';
 import { shareAsync } from 'expo-sharing';
 import {
   Archive, ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Bookmark, CheckSquare, ChevronLeft, ChevronRight, ChevronUp,
-  Clock, Cloud as CloudIcon, Code2, Copy, EllipsisVertical, ExternalLink, Eye, EyeOff, FilePenLine, Folder, FolderInput, FolderOpen,
-  FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftClose, PanelLeftOpen, Pencil, Pin, Plus, Shield,
+  Cloud as CloudIcon, Code2, Copy, EllipsisVertical, ExternalLink, Eye, EyeOff, FilePenLine, Folder, FolderInput, FolderOpen,
+  FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftClose, PanelLeftOpen, Pencil, Pin, PanelBottom, Shield,
   Info, RefreshCw, Scissors, Search, Settings, Share2, Square, Trash2, TriangleAlert, Type, X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable,
+  ActivityIndicator, Alert, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
@@ -18,6 +18,8 @@ import { dirtyEntries } from './cloud-jobs';
 import { Clouds, useClouds } from './clouds';
 import type { Cloud } from './cloud';
 import { moveVisibleItem } from './bookmarks';
+import { barItems, type Shortcut } from './bottom-bar';
+import { actions, BottomBarEditor } from './bottom-bar-editor';
 import { BinDrawer } from './bin-drawer';
 import { FileList } from './browser';
 import { CommandEditor } from './command-editor';
@@ -28,7 +30,7 @@ import { entryPath, lookupFolder, type ImageEnvironment } from './document-image
 import { searchEntries } from './file-search';
 import { FileDrawer } from './file-drawer';
 import { FileProperties } from './file-properties';
-import { Gallery } from './gallery';
+import { Gallery, type GalleryHandle } from './gallery';
 import { PathBreadcrumbs } from './path-breadcrumbs';
 import {
   appRoot, copyEntry, countFolderItems, createFolder, deleteEntry, deviceHome, entryRoot, isAppEntry, isSandboxLocation, isSessionFolder,
@@ -50,6 +52,7 @@ type Preferences = {
   sort: Sort; ascending: boolean; grid: boolean; hidden: boolean;
   thumbnails: boolean; folderThumbnails: boolean; wrapNames: boolean;
   inscriptions: boolean; fontSize: number; samuel: boolean;
+  bottomBar?: Shortcut[];
   textMode?: 'read' | 'source';
   markdownMode?: Document['mode'];
   imageEnvironment?: ImageEnvironment;
@@ -72,7 +75,7 @@ type DirectoryTrail = { folder?: Entry; anchor?: Entry; back: Entry[]; forward: 
 type DirectoryCommand = DirectoryDirection | 'parent' | 'open' | 'home' | 'location';
 type DirectoryShortcutEvent = { command: DirectoryCommand; focusedEntryId?: string };
 type Menu =
-  | { type: 'browse' | 'new' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
+  | { type: 'browse' | 'new' | 'bottom-bar' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
   | { type: 'clouds'; selected?: Cloud; picked?: Entry }
   | { type: 'command'; command?: FileCommand }
   | { type: 'ancestors'; entries: Entry[] }
@@ -99,11 +102,7 @@ const directoryShortcuts = requireOptionalNativeModule<{
   setEnabledCommands(commands: string[]): void;
 }>('YhwhDirectoryShortcuts');
 
-const tabs = [
-  { label: 'Browse', command: '~', icon: Folder },
-  { label: 'Places', command: 'cd', icon: Bookmark },
-  { label: 'Recent', command: 'history', icon: Clock },
-] as const;
+const tabs: Section[] = ['Browse', 'Places', 'Recent'];
 
 const sorts = [
   { key: 'name', label: 'Name' }, { key: 'newest', label: 'Modified' }, { key: 'largest', label: 'Size' },
@@ -174,6 +173,7 @@ export function FilesScreen() {
   const [clipboard, setClipboard] = useState<Clipboard>();
   const [selection, setSelection] = useState<Entry[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
+  const viewer = useRef<GalleryHandle>(null);
   const [gallery, setGallery] = useState<GalleryState>();
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
@@ -501,11 +501,6 @@ export function FilesScreen() {
     if (parent && !operation.current) goTo(parent);
   }
 
-  function openRoot() {
-    if (directPaths) openPath('/');
-    else if (folder) goTo(entryRoot(folder));
-  }
-
   function openAnchor() {
     void run(async () => {
       const anchor = trailRef.current.anchor;
@@ -548,7 +543,7 @@ export function FilesScreen() {
       const target = preferred && inScope(preferred, samuel)
         ? await resolveEntry(preferred).catch(() => undefined)
         : undefined;
-      for (const { label } of tabs) {
+      for (const label of tabs) {
         const doc = documents[label];
         if (doc && doc.draft !== doc.original) {
           await writeDocument(label, doc, doc.entry.id === rename?.entry.id && renamed ? renamed : doc.entry);
@@ -718,6 +713,15 @@ export function FilesScreen() {
     rememberOpened(entry);
   }
 
+  function imageSaved(entry: Entry) {
+    const replace = (items: Entry[]) => items.map(item => item.id === entry.id ? entry : item);
+    // Preserve swipe order even if the folder is sorted by modification time.
+    setGallery(current => current && { ...current, images: replace(current.images) });
+    setSaved(state => ({ ...state, recent: replace(state.recent), bookmarks: replace(state.bookmarks), pins: replace(state.pins) }));
+    refresh();
+    jobs.saved(entry);
+  }
+
   async function openResolvedEntry(entry: Entry) {
     if (entry.folder) {
       goTo(entry);
@@ -763,7 +767,7 @@ export function FilesScreen() {
   function goBack() {
     if (menu) { setMenu(undefined); return true; }
     if (moreOpen) { setMoreOpen(false); return true; }
-    if (gallery) { setGallery(undefined); return true; }
+    if (gallery) { viewer.current?.close(); return true; }
     if (selection.length) { clearSelection(); return true; }
     if (drawer) { closeDrawer(); return true; }
     if (searching) { leaveSearch(); return true; }
@@ -826,7 +830,7 @@ export function FilesScreen() {
       links(saved.bookmarks), links(saved.recent), links(saved.pins), link(currentTrail.folder), link(currentTrail.anchor),
       links(currentTrail.back), links(currentTrail.forward), links(clipboard?.entries ?? []),
       link(saved.startup), link(saved.samuelStartup),
-      ...tabs.map(async ({ label }) => {
+      ...tabs.map(async label => {
         const doc = documents[label];
         return doc ? { instance: doc.instance, entry: await link(doc.entry) } : undefined;
       }),
@@ -844,7 +848,7 @@ export function FilesScreen() {
     if (clipboard) setClipboard(copied.length ? { ...clipboard, entries: copied } : undefined);
     setDocuments(latest => {
       const next = { ...latest };
-      tabs.forEach(({ label }, index) => {
+      tabs.forEach((label, index) => {
         const current = latest[label];
         const remapped = updatedDocs[index];
         if (current && remapped && current.instance === remapped.instance) {
@@ -1203,7 +1207,7 @@ export function FilesScreen() {
   const onWelcome = atWelcome && section === 'Browse' && !searching;
   const showList = !document || searching;
   const currentEntry = document?.entry ?? (section === 'Browse' && !onWelcome ? folder : undefined);
-  const tabName = tabs.find(tab => tab.label === section)!.command;
+  const tabName = actions[section].label;
   const title = document ? document.entry.name
     : section === 'Browse' ? (onWelcome ? 'YHWH' : folder?.name ?? 'YHWH')
       : tabName;
@@ -1254,11 +1258,6 @@ export function FilesScreen() {
     </View>;
   }
 
-  function selectSection(label: Section) {
-    if (label === 'Browse') openHome();
-    else openCollection(label);
-  }
-
   function openSearch() {
     void run(async () => {
       const target = await resolveActionFolder();
@@ -1283,19 +1282,35 @@ export function FilesScreen() {
     label={rootEnabled ? 'Turn off root access' : 'Enable root access'}
     detail={rootEnabled ? 'On for this session' : 'Requires superuser approval on a rooted device'}
     onPress={toggleRootAccess} />;
+  const showNavigation = (browsing || onWelcome) && !searching && !selection.length;
   const directoryActions = [
-    { icon: ChevronLeft, name: 'Back', onPress: () => stepDirectory('back'), disabled: !trail.back.length },
-    { icon: ChevronRight, name: 'Forward', onPress: () => stepDirectory('forward'), disabled: !trail.forward.length },
-    { icon: ChevronUp, name: 'Parent directory', onPress: openParent, disabled: !folder?.parent },
-    { glyph: '～', name: 'Home directory', onPress: openHome },
-    { glyph: '＠', name: 'Go to working bookmark', hint: trail.anchor?.name, onPress: openAnchor, disabled: !trail.anchor },
-    { glyph: '/', name: 'Root directory', onPress: openRoot },
+    { glyph: '＠', label: 'Goto', name: 'Go to working bookmark', hint: trail.anchor?.name, onPress: openAnchor, disabled: !trail.anchor },
+    { icon: ChevronLeft, label: 'Back', name: 'Back', onPress: () => stepDirectory('back'), disabled: !trail.back.length },
+    { icon: ChevronRight, label: 'Forward', name: 'Forward', onPress: () => stepDirectory('forward'), disabled: !trail.forward.length },
+    { icon: ChevronUp, label: 'Up', name: 'Parent directory', onPress: openParent, disabled: !folder?.parent },
+    { glyph: '～', label: 'Home', name: 'Home directory', onPress: openHome },
+    { glyph: '＠', label: 'Set', name: 'Set working bookmark', hint: actionFolder?.name, onPress: setAnchor },
   ];
+  const bottomBar = barItems(prefs.bottomBar);
+  const trigger: Record<Shortcut, () => void> = {
+    Browse: openHome,
+    Places: () => openCollection('Places'),
+    Recent: () => openCollection('Recent'),
+    new: () => setMenu({ type: 'new' }),
+    file: () => makeNew('file', 'list'),
+    folder: () => makeNew('folder', 'list'),
+    search: openSearch,
+    refresh,
+    sort: () => setMenu({ type: 'sort' }),
+    layout: () => setPreference({ grid: !prefs.grid }),
+    hidden: () => setPreference({ hidden: !prefs.hidden }),
+  };
   return (
     <KeyboardAvoidingView style={[screen.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={screen.frame}>
         <Animated.View style={[screen.main, contentStyle]} accessibilityElementsHidden={drawer || !!gallery || moreOpen}
+          pointerEvents={gallery ? 'none' : 'auto'}
           importantForAccessibility={drawer || gallery || moreOpen ? 'no-hide-descendants' : 'auto'}>
           {selection.length > 0 ? (
             <View style={screen.header}>
@@ -1328,7 +1343,7 @@ export function FilesScreen() {
             {!searching && currentEntry && isRootEntry(currentEntry) && <Text style={styles.label}>Root</Text>}
             {searching ? <IconButton icon={X} label="Close search" onPress={leaveSearch} /> :
               <>
-                <IconButton icon={House} label="Home directory" onPress={openHome} />
+                {!showNavigation && <IconButton icon={House} label="Home directory" onPress={openHome} />}
                 {nextMode ?
                   <IconButton icon={modeIcons[nextMode]} label={'Switch to ' + modeLabels[nextMode]}
                     onPress={() => updateDocument({ mode: nextMode })} /> :
@@ -1341,13 +1356,14 @@ export function FilesScreen() {
             <SearchOption label="Subfolders" checked={recursive} onChange={setRecursive} />
             <SearchOption label="Regex" checked={regex} onChange={setRegex} />
           </View>}
-          {browsing && !searching && folder && !selection.length && <View style={screen.directoryActions}>
-            {directoryActions.map(({ icon: Icon, glyph, name, hint, onPress, disabled }) => <Pressable key={name}
+          {showNavigation && <View style={screen.directoryActions}>
+            {directoryActions.map(({ icon: Icon, glyph, label, name, hint, onPress, disabled }) => <Pressable key={name}
               accessibilityRole="button" accessibilityLabel={name} accessibilityState={{ disabled: busy || !!disabled }}
               accessibilityHint={hint} disabled={busy || disabled} onPress={onPress}
               style={({ pressed }) => [screen.directoryButton, pressed && styles.highlight, (busy || disabled) && styles.disabled]}>
-              {Icon ? <Icon size={26} color={colors.text} strokeWidth={2.2} /> :
-                <Text style={screen.directoryGlyph}>{glyph}</Text>}
+              <Text style={screen.directoryLabel} adjustsFontSizeToFit numberOfLines={1}>{label}</Text>
+              {Icon ? <Icon size={24} color={colors.text} strokeWidth={2.2} /> :
+                <Text style={[screen.directoryGlyph, label === 'Set' && { color: colors.gold }]}>{glyph}</Text>}
             </Pressable>)}
           </View>}
           {onWelcome ? <Welcome artwork={prefs.inscriptions} samuel={prefs.samuel}
@@ -1408,25 +1424,27 @@ export function FilesScreen() {
               onRename={() => { if (selection.length === 1) { promptRename(selection[0]); clearSelection(); } }}
               moreOpen={moreOpen} onMore={() => setMoreOpen(open => !open)} />
           ) : <View style={screen.tabs}>
-            {tabs.map(({ label, command, icon: Icon }) => (
-              <Pressable accessibilityRole="tab" accessibilityState={{ selected: section === label }} key={label}
-                accessibilityLabel={command} onPress={() => selectSection(label)}
-                style={[screen.tab, section === label && screen.activeTab]}>
-                <Icon size={19} strokeWidth={1.65} color={section === label ? colors.lavender : colors.muted} />
-                <Text style={[screen.tabLabel, section === label && { color: colors.lavender }]}>{command}</Text>
-                {documents[label] && <View style={screen.tabDot} />}
-              </Pressable>
-            ))}
-            {(browsing || onWelcome) && <Pressable accessibilityRole="button" accessibilityLabel="set"
-              accessibilityHint={'Set @ to ' + (actionFolder?.name ?? 'Home')} onPress={setAnchor} disabled={busy}
-              style={({ pressed }) => [screen.tab, pressed && styles.highlight, busy && styles.disabled]}>
-              <Text style={screen.setGlyph}>＠</Text>
-              <Text style={screen.createLabel}>set</Text>
-            </Pressable>}
-            <Pressable accessibilityRole="button" accessibilityLabel="New"
-              onPress={() => setMenu({ type: 'new' })} style={({ pressed }) => [screen.tab, pressed && styles.highlight]}>
-              <Plus size={19} color={colors.gold} strokeWidth={1.8} />
-              <Text style={screen.createLabel}>New</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+              style={{ flex: 1 }} contentContainerStyle={screen.shortcuts}>
+              {bottomBar.map(key => {
+                const { icon: Icon, label } = actions[key];
+                const tab = key === 'Browse' || key === 'Places' || key === 'Recent';
+                const active = key === section || (key === 'hidden' && prefs.hidden) || (key === 'layout' && prefs.grid);
+                const tint = active ? colors.lavender : key === 'new' ? colors.gold : colors.muted;
+                return <Pressable key={key} accessibilityRole={tab ? 'tab' : 'button'}
+                  accessibilityState={{ selected: active }} accessibilityLabel={label} onPress={trigger[key]}
+                  style={({ pressed }) => [screen.tab, screen.shortcut, (pressed || active) && screen.activeTab]}>
+                  <Icon size={19} strokeWidth={1.7} color={tint} />
+                  <Text style={[screen.tabLabel, { color: tint }]}>{label}</Text>
+                  {tab && documents[key] && <View style={screen.tabDot} />}
+                </Pressable>;
+              })}
+            </ScrollView>
+            <Pressable accessibilityRole="button" accessibilityLabel="Settings"
+              onPress={() => { Keyboard.dismiss(); setMenu({ type: 'settings' }); }}
+              style={({ pressed }) => [screen.tab, screen.gear, pressed && styles.highlight]}>
+              <Settings size={19} color={colors.muted} strokeWidth={1.7} />
+              <Text style={screen.tabLabel}>Settings</Text>
             </Pressable>
           </View>}
         </Animated.View>
@@ -1471,12 +1489,14 @@ export function FilesScreen() {
         )}
         {gallery && (
           <View style={StyleSheet.absoluteFill}>
-            <Gallery images={gallery.images} initialId={gallery.initialId} wrapNames={prefs.wrapNames}
+            <Gallery ref={viewer} onSaved={imageSaved} images={gallery.images} initialId={gallery.initialId} wrapNames={prefs.wrapNames}
               onClose={() => setGallery(undefined)} onMore={entry => setMenu({ type: 'photo', entry })} />
           </View>
         )}
       </View>
-      <Sheet open={!!menu} fullScreen={menu?.type === 'clouds'} title={
+      <Sheet open={!!menu} fullScreen={menu?.type === 'clouds' || menu?.type === 'bottom-bar'}
+        scroll={menu?.type !== 'bottom-bar'} title={
+        menu?.type === 'bottom-bar' ? 'Bottom bar' :
         menu?.type === 'command' ? (menu.command ? 'Edit command' : 'New command') :
         menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo' ? menu.entry.name :
           menu?.type === 'clouds' ? 'Clouds' : menu?.type === 'settings' ? 'Settings' : menu?.type === 'sort' ? 'Sort files' :
@@ -1496,8 +1516,8 @@ export function FilesScreen() {
           folders={[actionFolder, home, trail.anchor, ...places, root].filter((item): item is Entry => !!item?.folder)}
           onSave={saveCommand} />}
         {menu?.type === 'new' && <View style={styles.group}>
-          <RowAction icon={FilePenLine} label="creat" onPress={() => makeNew('file', 'list')} />
-          <RowAction icon={FolderPlus} label="mkdir" onPress={() => makeNew('folder', 'list')} />
+          <RowAction icon={FilePenLine} label="File" onPress={() => makeNew('file', 'list')} />
+          <RowAction icon={FolderPlus} label="Folder" onPress={() => makeNew('folder', 'list')} />
         </View>}
         {menu?.type === 'browse' && <View style={styles.group}>
           {tabDocument?.parked && <RowAction icon={BookOpen} label={'Return to ' + tabDocument.entry.name} onPress={() => {
@@ -1554,7 +1574,10 @@ export function FilesScreen() {
             && folder.id !== device?.id && folder.uri !== 'file:///' ? folder : undefined}
           update={clouds => setSaved(state => ({...state, clouds}))}
           open={entry => closeMenuThen(() => openEntry(entry))} />}
+        {menu?.type === 'bottom-bar' && <BottomBarEditor items={bottomBar}
+          change={bottomBar => setPreference({ bottomBar })} />}
         {menu?.type === 'settings' && <View style={styles.group}>
+          <RowAction icon={PanelBottom} label="Bottom bar" onPress={() => setMenu({ type: 'bottom-bar' })} />
           {cloudAction}
           <RowAction icon={needsPrefixRepair ? TriangleAlert : Info} danger={needsPrefixRepair} label="Hey You! Click Me."
             detail={needsPrefixRepair ? 'PREFIX needs attention' : undefined}
@@ -1736,8 +1759,9 @@ const screen = StyleSheet.create({
   frame: { flex: 1, overflow: 'hidden' },
   main: { flex: 1, backgroundColor: colors.background },
   directoryActions: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, backgroundColor: colors.rail },
-  directoryButton: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
-  directoryGlyph: { color: colors.text, fontSize: 19, fontWeight: '600' },
+  directoryButton: { flex: 1, minHeight: 52, paddingBottom: 5, gap: 2, alignItems: 'center', justifyContent: 'center', borderRadius: 10 },
+  directoryLabel: { color: colors.muted, fontSize: 11, fontWeight: '600' },
+  directoryGlyph: { color: colors.text, fontSize: 20, lineHeight: 24, fontWeight: '600' },
   boot: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background, gap: 12 },
   header: {
     flexDirection: 'row', alignItems: 'center', minHeight: 73, paddingHorizontal: 12,
@@ -1768,8 +1792,9 @@ const screen = StyleSheet.create({
   tab: { flex: 1, justifyContent: 'center', alignItems: 'center', minHeight: 53, gap: 4, borderRadius: 13 },
   activeTab: { backgroundColor: colors.selected },
   tabLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  setGlyph: { color: colors.gold, fontSize: 19, lineHeight: 21, fontWeight: '600' },
-  createLabel: { color: colors.gold, fontSize: 12, fontWeight: '600' },
+  shortcuts: { flexGrow: 1, flexDirection: 'row', gap: 5 },
+  shortcut: { flexBasis: 'auto', flexGrow: 1, flexShrink: 0, minWidth: 55, paddingHorizontal: 5 },
+  gear: { flex: 0, minWidth: 66, paddingHorizontal: 5 },
   tabDot: { width: 4, height: 4, borderRadius: 2, backgroundColor: colors.gold, position: 'absolute', top: 8, right: 13 },
   drawer: { position: 'absolute', top: 0, bottom: 0, left: 0, backgroundColor: colors.rail },
   drawerTabs: {
