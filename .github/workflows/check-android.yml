@@ -1,0 +1,393 @@
+name: Test YHWH Mobile 1.6.0 startup, toolbar, bookmarks and photos
+on:
+  push:
+    branches: [test/android-1.6.0-drag-position]
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  phone:
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [x86_64, arm64-v8a]
+    env:
+      TEST_ABI: ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Get the signed build
+        uses: actions/download-artifact@v4
+        with:
+          name: yhwh-mobile
+          run-id: 50596640108
+          github-token: ${{ github.token }}
+          path: .
+      - name: Prepare two-finger gesture test
+        if: matrix.abi == 'x86_64'
+        run: |
+          # Build test-only Android instrumentation to send a two-finger pinch to the
+          # photo on the disposable emulator. The release APK is left untouched.
+          set -eu
+          mkdir -p gesture/classes gesture/out
+          cd gesture
+          platform=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+          tools=$(dirname "$(find "$ANDROID_HOME/build-tools" -name d8 | sort -V | tail -1)")
+          cat > AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.rootenterprise.mobiletest">
+            <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
+            <application android:label="Photo gesture test" />
+            <instrumentation android:name=".Pinch" android:targetPackage="org.rootenterprise.mobiletest" />
+          </manifest>
+          XML
+          cat > Pinch.java <<'JAVA'
+          package org.rootenterprise.mobiletest;
+          import android.app.Instrumentation;
+          import android.os.Bundle;
+          import android.os.SystemClock;
+          import android.util.DisplayMetrics;
+          import android.view.InputDevice;
+          import android.view.MotionEvent;
+
+          public final class Pinch extends Instrumentation {
+            public void onCreate(Bundle parameters) { super.onCreate(parameters); start(); }
+
+            private void touch(long t, int action, int count, float span) {
+              DisplayMetrics dm = getContext().getResources().getDisplayMetrics();
+              MotionEvent.PointerProperties[] props = new MotionEvent.PointerProperties[count];
+              MotionEvent.PointerCoords[] coords = new MotionEvent.PointerCoords[count];
+              for (int i=0; i<count; i++) {
+                props[i]=new MotionEvent.PointerProperties();
+                props[i].id=i;
+                props[i].toolType=MotionEvent.TOOL_TYPE_FINGER;
+                coords[i]=new MotionEvent.PointerCoords();
+                coords[i].x=dm.widthPixels*(0.5f + (i==0 ? -span : span));
+                coords[i].y=dm.heightPixels*0.5f;
+                coords[i].pressure=1;
+                coords[i].size=0.03f;
+              }
+              MotionEvent event = MotionEvent.obtain(t, SystemClock.uptimeMillis(), action, count, props,
+                  coords, 0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+              try {
+                if (!getUiAutomation().injectInputEvent(event, true)) throw new AssertionError("Touch event was rejected");
+              } finally { event.recycle(); }
+              SystemClock.sleep(20);
+            }
+
+            public void onStart() {
+              getUiAutomation();
+              long t = SystemClock.uptimeMillis();
+              int second = 1 << MotionEvent.ACTION_POINTER_INDEX_SHIFT;
+              touch(t, MotionEvent.ACTION_DOWN, 1, .08f);
+              touch(t, MotionEvent.ACTION_POINTER_DOWN | second, 2, .08f);
+              for (int i=1; i<=25; i++) touch(t, MotionEvent.ACTION_MOVE, 2, .08f+i*.01f);
+              touch(t, MotionEvent.ACTION_POINTER_UP | second, 2, .33f);
+              touch(t, MotionEvent.ACTION_UP, 1, .33f);
+              finish(-1, new Bundle());
+            }
+          }
+          JAVA
+          javac --release 11 -cp "$platform" -d classes Pinch.java
+          "$tools/d8" --min-api 28 --lib "$platform" --output out classes/org/rootenterprise/mobiletest/Pinch.class
+          "$tools/aapt" package -f -M AndroidManifest.xml -I "$platform" -F test.apk
+          (cd out && zip -q ../test.apk classes.dex)
+          "$tools/zipalign" 4 test.apk aligned.apk
+          keytool -genkeypair -alias test -dname 'CN=Temporary Android emulator test' -keystore test.jks -keyalg RSA -validity 2 -storepass android -keypass android
+          "$tools/apksigner" sign --ks test.jks --ks-pass pass:android --out pinch.apk aligned.apk
+          "$tools/apksigner" verify pinch.apk
+      - name: Prepare a disposable phone with the previous release
+        run: |
+          set -eu
+          sha256sum yhwh-mobile.apk
+          curl -fsSL --retry 3 https://thedynamiclinker.com/yhwh/android/yhwh-mobile.apk -o previous.apk
+          echo "364bc0a0cd3dc6f4fee91b30db06f97296fe6c663ec2d8442c6f80442eadb017  previous.apk" | sha256sum -c -
+          if ! test -w /dev/kvm; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          if [[ "$TEST_ABI" = x86_64 ]]; then
+            if ! command -v convert >/dev/null; then
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq imagemagick
+            fi
+            convert -size 96x56 xc:blue -fill red -draw 'rectangle 0,0 47,55' PNG24:A.png
+            convert A.png -quality 95 B.jpg
+          fi
+          cat > test-phone.sh <<'TEST'
+          set -euo pipefail
+          pkg=org.rootenterprise.yhwhmobile
+          adb shell svc power stayon true
+          adb shell input keyevent 82
+          sleep 8
+          adb shell getprop ro.product.cpu.abilist
+          adb install previous.apk
+          adb shell appops set "$pkg" MANAGE_EXTERNAL_STORAGE allow
+          adb shell mkdir -p /sdcard/AAA-Launch-Test
+          if [[ "$TEST_ABI" = x86_64 ]]; then
+            adb install gesture/pinch.apk
+            adb push A.png B.jpg /sdcard/AAA-Launch-Test/
+            adb shell settings put secure long_press_timeout 650
+          fi
+          adb install -r --abi "$TEST_ABI" yhwh-mobile.apk
+          adb shell appops set "$pkg" MANAGE_EXTERNAL_STORAGE allow
+          adb shell dumpsys package "$pkg" | grep -E 'versionName|versionCode|primaryCpuAbi' || true
+          adb logcat -c
+          mkdir -p diagnostics
+          trap 'if [[ $? -ne 0 ]]; then adb exec-out screencap -p > diagnostics/failure.png; adb exec-out cat /data/local/tmp/mobile-start.xml > diagnostics/failure.xml || true; fi; adb logcat -d AndroidRuntime:E ReactNativeJS:V ReactNative:E DEBUG:E libc:F "*:S" | tail -n 150' EXIT
+          python3 - <<'PY'
+          import os, re, subprocess, time
+          import xml.etree.ElementTree as ET
+          pkg = 'org.rootenterprise.yhwhmobile'
+          def adb(*args):
+              return subprocess.check_output(['adb', *map(str, args)], timeout=45).decode().strip()
+          def shell(*args):
+              return adb('shell', *args)
+          def launch():
+              shell('am', 'force-stop', pkg)
+              print(shell('am', 'start', '-W', '-n', pkg + '/.MainActivity'), flush=True)
+          def find_all(*labels):
+              seen = []
+              for _ in range(9):
+                  time.sleep(0.65)
+                  path = '/data/local/tmp/mobile-start.xml'
+                  try:
+                      shell('rm', '-f', path)
+                      shell('uiautomator', 'dump', path)
+                      nodes = ET.fromstring(adb('exec-out','cat',path))
+                  except (subprocess.CalledProcessError, ET.ParseError):
+                      continue
+                  seen, matches = [], {}
+                  for n in nodes.iter('node'):
+                      for value in (n.get('text'), n.get('content-desc')):
+                          if value: seen.append(value)
+                          if not value or n.get('package') != pkg: continue
+                          for label in labels:
+                              if value == label or value.startswith(label + ', '):
+                                  x1,y1,x2,y2 = map(int, re.findall(r'\d+', n.get('bounds')))
+                                  if x2 > x1 and y2 > y1:
+                                      center = ((x1+x2)//2, (y1+y2)//2)
+                                      # Accessibility also exposes the matching file row under the overlay.
+                                      if label == 'B.jpg' and n.get('clickable') == 'true':
+                                          matches[label] = center
+                                      else:
+                                          matches.setdefault(label, center)
+                  if len(matches) == len(labels):
+                      print('Found', matches, flush=True)
+                      return [matches[label] for label in labels]
+                  if "Pixel Launcher isn't responding" in seen:
+                      for node in nodes.iter('node'):
+                          if node.get('text') == 'Wait':
+                              x1,y1,x2,y2 = map(int, re.findall(r'\d+',node.get('bounds')))
+                              shell('input','tap',(x1+x2)//2,(y1+y2)//2)
+                              time.sleep(2)
+                              break
+              raise RuntimeError((labels,seen[:65]))
+          def tap(label):
+              shell('input','tap',*find_all(label)[0])
+          def capture(name):
+              time.sleep(0.45)
+              with open('diagnostics/' + name + '.png','wb') as f:
+                  subprocess.run(['adb','exec-out','screencap','-p'],stdout=f,check=True,timeout=20)
+          def photo_sample(name):
+              capture(name)
+              return subprocess.check_output(['convert', 'diagnostics/' + name + '.png',
+                  '-gravity', 'center', '-crop', '80%x60%+0+0', '+repage', '-resize','32x64!', '-depth','8','rgb:-'])
+          def difference(before, after):
+              return sum(abs(a-b) for a,b in zip(before,after)) / len(before)
+          def check_rotation(name):
+              # Fetch actual storage bytes and apply the saved EXIF tag if present.
+              after = 'saved-' + name
+              adb('pull', '/sdcard/AAA-Launch-Test/' + name, after)
+              def pixels(path, *ops):
+                  return subprocess.check_output(['convert', path, *ops, '-depth', '8', 'rgb:-'])
+              geometry = subprocess.check_output(['convert', after, '-auto-orient', '-format', '%wx%h', 'info:'])
+              assert geometry == b'56x96', (name, geometry)
+              assert pixels(after,'-auto-orient') == pixels(name,'-rotate','90'), name
+              print('Verified clockwise rotation on disk:', name, flush=True)
+          def test_features():
+              w,h = map(int, re.findall(r'(\d+)x(\d+)', shell('wm','size'))[-1])
+              tap('AAA-Launch-Test')
+              go, back, forward, up, home, mark = find_all('Go to working bookmark','Back',
+                  'Forward','Parent directory','Home directory','Set working bookmark')
+              assert go[0] < back[0] < forward[0] < up[0] < home[0] < mark[0]
+              tap('Set working bookmark')
+              tap('Home directory')
+              find_all('AAA-Launch-Test')
+              tap('Go to working bookmark')
+              find_all('A.png', 'B.jpg')
+              capture('folder')
+              print('Verified navigation and working bookmark', flush=True)
+              tap('A.png')
+              find_all('Photo 1 of 2', 'Rotate clockwise')
+              fitted = photo_sample('first')
+              for _ in range(3):
+                  shell(f'input tap {w//2} {h//2}; input tap {w//2} {h//2}')
+                  zoomed = photo_sample('zoomed')
+                  if difference(fitted, zoomed) > 5: break
+              assert difference(fitted, zoomed) > 5, 'Double tap did not zoom'
+              shell('input','swipe',3*w//5,h//2,3*w//10,h//2,420)
+              find_all('Photo 1 of 2')
+              assert difference(zoomed, photo_sample('panned')) > 5, 'Pan did not move the zoomed photo'
+              print('Verified zoom and pan without changing pages', flush=True)
+              tap('Rotate clockwise')
+              capture('rotated')
+              shell('input','swipe',4*w//5,h//2,w//5,h//2,420)
+              find_all('Photo 2 of 2', 'Rotate clockwise')
+              check_rotation('A.png')
+              tap('Rotate clockwise')
+              time.sleep(0.5)
+              shell('input','keyevent','BACK')
+              find_all('Sort files','A.png','B.jpg')
+              check_rotation('B.jpg')
+
+          def test_menus():
+              launch()
+              tap('Home directory')
+              tap('AAA-Launch-Test')
+              tap('New')
+              find_all('File','Folder')
+              tap('Close menu')
+              for file in ('A.png','B.jpg'):
+                  tap('Actions for ' + file)
+                  tap('Add bookmark')
+              tap('cd')
+              first, second = find_all('Reorder B.jpg','Reorder A.png')
+              assert first[1] < second[1]
+              shell('input','draganddrop',*first,*second,1450)
+              time.sleep(0.7)
+              first, second = find_all('Reorder B.jpg','Reorder A.png')
+              assert first[1] > second[1], (first,second)
+              capture('bookmarks')
+              # Drag the row body, not only the grip, in both directions.
+              a, b = find_all('A.png','B.jpg')
+              shell('input','draganddrop',*a,*b,1300)
+              time.sleep(0.7)
+              first, second = find_all('Reorder B.jpg','Reorder A.png')
+              assert first[1] < second[1], (first, second)
+              capture('moved-down')
+              a, b = find_all('A.png','B.jpg')
+              shell('input','draganddrop',*a,*b,1300)
+              time.sleep(0.7)
+              first, second = find_all('Reorder B.jpg','Reorder A.png')
+              assert first[1] > second[1], (first, second)
+              capture('moved-up')
+              print('Reordered bookmarks by dragging', flush=True)
+
+              launch()
+              tap('cd, bookmarked folders')
+              first, second = find_all('Reorder B.jpg','Reorder A.png')
+              assert first[1] > second[1], (first,second)
+              print('Verified saved bookmark order', flush=True)
+              row = find_all('A.png')[0]
+              shell('input','swipe',*row,*row,850)
+              tap('Clear selection')
+              tap('A.png')
+              find_all('Photo 1 of 2', 'Rotate clockwise')
+              capture('reopened')
+              tap('Back from photos')
+              find_all('Reorder A.png')
+          def test_toolbar():
+              launch()
+              tap('Settings')
+              tap('Bottom bar')
+              tap('Add Search')
+              find_all('Remove Search')
+              capture('toolbar')
+              start, end = find_all('Reorder Search', 'Reorder New')
+              assert start[1] > end[1]
+              shell('input','draganddrop',*start,*end,1450)
+              time.sleep(0.8)
+              search, new = find_all('Reorder Search', 'Reorder New')
+              assert search[1] < new[1], (search,new)
+              launch()
+              _, search, new, gear = find_all('Welcome to We.', 'Search','New','Settings')
+              assert search[0] < new[0] < gear[0], (search,new,gear)
+              capture('edited')
+              tap('Settings')
+              tap('Bottom bar')
+              tap('Remove Search')
+              find_all('Add Search')
+              shell('input','keyevent','BACK')
+              find_all('Settings','New')
+              print('Edited toolbar and verified persistence', flush=True)
+          def test_pinch():
+              launch()
+              tap('Home directory')
+              tap('AAA-Launch-Test')
+              tap('A.png')
+              find_all('Photo 1 of 2', 'Rotate clockwise')
+              fitted = photo_sample('before-pinch')
+              print(shell('am','instrument','-w','org.rootenterprise.mobiletest/.Pinch'),flush=True)
+              pinched = photo_sample('pinched')
+              assert difference(fitted, pinched) > 5, 'Two fingers did not zoom the photo'
+              find_all('Photo 1 of 2')
+              print('Verified pinch zoom', flush=True)
+              # Four quarter turns must leave the original bytes alone.
+              path = '/sdcard/AAA-Launch-Test/A.png'
+              before = shell('sha256sum',path)
+              rotate = find_all('Rotate clockwise')[0]
+              for _ in range(4):
+                  shell('input','tap',*rotate)
+                  time.sleep(0.3)
+              tap('Back from photos')
+              find_all('Sort files')
+              assert shell('sha256sum',path) == before
+              print('Verified four rotations leave file unchanged', flush=True)
+              tap('A.png')
+              tap('Rotate clockwise')
+              thumb = find_all('B.jpg')[0]
+              print('Filmstrip coordinates',thumb,flush=True)
+              shell('input','tap',*thumb)
+              find_all('Photo 2 of 2')
+              assert shell('sha256sum',path) != before
+              print('Verified rotation saved on filmstrip selection', flush=True)
+          def check(stage):
+              launch()
+              _, home = find_all('Welcome to We.', 'Home directory')
+              shell('input','tap',*home)
+              find_all('Sort files', 'Parent directory', 'Settings')
+              print(stage, 'passed', shell('pidof', pkg), flush=True)
+          check('In-place upgrade from 1.5.2')
+          check('Cold restart')
+          # Reinstall only on this disposable emulator to test first-run permission handling.
+          print(adb('uninstall', pkg))
+          print(adb('install','--abi',os.environ['TEST_ABI'],'yhwh-mobile.apk'))
+          launch()
+          time.sleep(7)
+          print([s for s in shell('dumpsys','activity','activities').splitlines() if 'topResumedActivity' in s], flush=True)
+          shell('appops','set',pkg,'MANAGE_EXTERNAL_STORAGE','allow')
+          check('Clean install with storage access')
+          if os.environ['TEST_ABI'] == 'x86_64':
+              failures = []
+              for test in (test_features, test_menus, test_toolbar, test_pinch):
+                  try:
+                      test()
+                  except Exception as e:
+                      import traceback
+                      traceback.print_exc()
+                      capture('failure-' + test.__name__)
+                      failures.append(test.__name__)
+              assert not failures, failures
+          PY
+          if adb logcat -d -b crash | grep -F "Process: $pkg,"; then exit 1; fi
+          TEST
+      - name: Install and test on Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 3072M
+          disable-animations: false
+          emulator-boot-timeout: 240
+          script: bash test-phone.sh
+      - name: Save emulator diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-${{ matrix.abi }}
+          path: diagnostics
+          if-no-files-found: ignore
+          retention-days: 3
