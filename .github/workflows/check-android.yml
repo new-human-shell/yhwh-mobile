@@ -1,0 +1,120 @@
+name: Test YHWH Mobile 1.6.0 startup and in-place upgrade
+on:
+  push:
+    branches: [test/android-1.6.0-arm64]
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  phone:
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a]
+    env:
+      TEST_ABI: ${{ matrix.abi }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - name: Get the signed build
+        uses: actions/download-artifact@v4
+        with:
+          name: yhwh-mobile
+          run-id: 50594027368
+          github-token: ${{ github.token }}
+          path: .
+      - name: Prepare a disposable phone with the previous release
+        run: |
+          set -eu
+          sha256sum yhwh-mobile.apk
+          curl -fsSL --retry 3 https://thedynamiclinker.com/yhwh/android/yhwh-mobile.apk -o previous.apk
+          echo "364bc0a0cd3dc6f4fee91b30db06f97296fe6c663ec2d8442c6f80442eadb017  previous.apk" | sha256sum -c -
+          if ! test -w /dev/kvm; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          cat > test-phone.sh <<'TEST'
+          set -euo pipefail
+          pkg=org.rootenterprise.yhwhmobile
+          adb shell svc power stayon true
+          adb shell input keyevent 82
+          sleep 15
+          adb shell getprop ro.product.cpu.abilist
+          adb install previous.apk
+          adb shell appops set "$pkg" MANAGE_EXTERNAL_STORAGE allow
+          adb shell mkdir -p /sdcard/AAA-Launch-Test
+          adb install -r --abi "$TEST_ABI" yhwh-mobile.apk
+          adb shell appops set "$pkg" MANAGE_EXTERNAL_STORAGE allow
+          adb shell dumpsys package "$pkg" | grep -E 'versionName|versionCode|primaryCpuAbi' || true
+          adb logcat -c
+          trap 'adb logcat -d AndroidRuntime:E ReactNativeJS:V ReactNative:E DEBUG:E libc:F "*:S" | tail -n 150' EXIT
+          python3 - <<'PY'
+          import os, re, subprocess, time
+          import xml.etree.ElementTree as ET
+          pkg = 'org.rootenterprise.yhwhmobile'
+          def adb(*args):
+              return subprocess.check_output(['adb', *map(str, args)], timeout=45).decode().strip()
+          def shell(*args):
+              return adb('shell', *args)
+          def launch():
+              shell('am', 'force-stop', pkg)
+              print(shell('am', 'start', '-W', '-n', pkg + '/.MainActivity'), flush=True)
+          def find(label):
+              seen = []
+              for _ in range(15):
+                  time.sleep(1)
+                  path = '/data/local/tmp/mobile-start.xml'
+                  try:
+                      shell('rm', '-f', path)
+                      shell('uiautomator', 'dump', path)
+                      nodes = ET.fromstring(adb('exec-out','cat',path))
+                  except (subprocess.CalledProcessError, ET.ParseError):
+                      continue
+                  seen = []
+                  for n in nodes.iter('node'):
+                      for value in (n.get('text'), n.get('content-desc')):
+                          if value: seen.append(value)
+                          if value == label and n.get('package') == pkg:
+                              print('Found', label, flush=True)
+                              return list(map(int,re.findall(r'\d+',n.get('bounds'))))
+                  if "Pixel Launcher isn't responding" in seen:
+                      for n in nodes.iter('node'):
+                          if n.get('text') == 'Wait':
+                              x,y,x2,y2 = map(int,re.findall(r'\d+',n.get('bounds')))
+                              shell('input','tap',(x+x2)//2,(y+y2)//2)
+                              time.sleep(2)
+                              break
+              raise RuntimeError((label,seen[:40]))
+          def check(stage):
+              launch()
+              find('Welcome to We.')
+              x1,y1,x2,y2 = find('Home directory')
+              shell('input','tap',(x1+x2)//2,(y1+y2)//2)
+              find('Sort files')
+              find('Parent directory')
+              print(stage, 'passed', shell('pidof', pkg), flush=True)
+          check('In-place upgrade from 1.5.2')
+          check('Cold restart')
+          # Reinstall only on this disposable emulator to test first-run permission handling.
+          print(adb('uninstall', pkg))
+          print(adb('install','--abi',os.environ['TEST_ABI'],'yhwh-mobile.apk'))
+          launch()
+          time.sleep(7)
+          print([s for s in shell('dumpsys','activity','activities').splitlines() if 'topResumedActivity' in s], flush=True)
+          shell('appops','set',pkg,'MANAGE_EXTERNAL_STORAGE','allow')
+          check('Clean install with storage access')
+          PY
+          if adb logcat -d -b crash | grep -F "Process: $pkg,"; then exit 1; fi
+          TEST
+      - name: Install and test on Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 3072M
+          disable-animations: false
+          emulator-boot-timeout: 240
+          script: bash test-phone.sh
