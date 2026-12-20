@@ -6,6 +6,10 @@ plugins {
 group = 'org.rootenterprise.yhwhmobile.storage'
 version = '0.1.0'
 
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+}
+
 android {
   namespace "org.rootenterprise.yhwhmobile.storage"
   defaultConfig {

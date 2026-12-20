@@ -89,7 +89,7 @@ function Preview({ uri, version, video, folder, size, children }: {
   return <>
     {(!loaded || failed) && children}
     {source && !failed && <Image source={{ uri: source, cacheKey: version }} style={StyleSheet.absoluteFill}
-      accessible={false} contentFit="cover" autoplay={false} enforceEarlyResizing cachePolicy="memory"
+      accessible={false} contentFit="cover" autoplay={false} enforceEarlyResizing cachePolicy={source.startsWith('file://') ? 'none' : 'memory'}
       recyclingKey={version} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} />}
     {folder && loaded && !failed && <View pointerEvents="none"
       style={[thumbnail.folder, size === 'tile' && thumbnail.tileFolder]}>

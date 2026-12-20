@@ -24,6 +24,7 @@ type StorageAccessModule = {
   localFolderSummary?(folderUri: string, showHidden: boolean, extensions: string[]): Promise<{ count: number; cover?: ListedEntry }>;
   listFolder?(folderUri: string): Promise<ListedEntry[] | null>;
   statPath?(uri: string): Promise<ListedEntry>;
+  rotateImage?(uri: string, turns: number, expectedSize: number | null, expectedModified: number | null): Promise<ListedEntry>;
   canonicalPath?(uri: string): Promise<string>;
   requestRoot?(): Promise<string>;
   releaseRoot?(): Promise<void>;

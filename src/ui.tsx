@@ -57,7 +57,7 @@ export function RowAction({ icon: Icon, label, detail, onPress, danger }: {
   );
 }
 
-export function Sheet({ open, title, onClose, onAfterClose, children, tall, fullScreen, editingName, wrapTitle }: {
+export function Sheet({ open, title, onClose, onAfterClose, children, tall, fullScreen, editingName, wrapTitle, scroll = true }: {
   open: boolean;
   title: string;
   onClose: () => void;
@@ -67,6 +67,7 @@ export function Sheet({ open, title, onClose, onAfterClose, children, tall, full
   fullScreen?: boolean;
   editingName?: boolean;
   wrapTitle?: boolean;
+  scroll?: boolean;
 }) {
   return (
     // Start naming at the top of a fully expanded sheet, even when the previous menu was scrolled.
@@ -77,10 +78,10 @@ export function Sheet({ open, title, onClose, onAfterClose, children, tall, full
           <Text style={styles.sheetTitle} numberOfLines={wrapTitle ? undefined : 1}>{title}</Text>
           <IconButton icon={X} label="Close menu" onPress={onClose} />
         </View>
-        <ScrollView key={editingName ? 'name' : 'menu'} nestedScrollEnabled automaticallyAdjustKeyboardInsets
+        {scroll ? <ScrollView key={editingName ? 'name' : 'menu'} nestedScrollEnabled automaticallyAdjustKeyboardInsets
           keyboardShouldPersistTaps="handled" contentContainerStyle={styles.sheetScroll}>
           {children}
-        </ScrollView>
+        </ScrollView> : children}
       </View>
     </NativeSheet>
   );

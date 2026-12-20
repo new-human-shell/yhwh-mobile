@@ -1,18 +1,26 @@
 import { Image } from 'expo-image';
-import { ArrowLeft, EllipsisVertical, Image as Picture, ImageOff } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View, type ListViewToken } from 'react-native';
+import { ArrowLeft, EllipsisVertical, Image as Picture, ImageOff, RotateCw } from 'lucide-react-native';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { ActivityIndicator, Alert, FlatList, Platform, Pressable, StyleSheet, Text, View, type ListViewToken } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isRootEntry, stageFile, type Entry } from './files';
 import { colors, IconButton } from './ui';
+import { PhotoRotation } from './photo-rotation';
+import { ZoomablePhoto } from './zoomable-photo';
+import storageAccess from '../modules/yhwh-storage-access/src/YhwhStorageAccessModule';
 
 const thumbnailSize = 64;
 const stripPadding = 12;
 const thumbnailStride = thumbnailSize + 8;
 const visiblePage = { itemVisiblePercentThreshold: 70 };
 
-function GalleryImage({ entry, thumbnail, active }: { entry: Entry; thumbnail?: boolean; active: boolean }) {
+type Size = { width: number; height: number };
+
+function GalleryImage({ entry, thumbnail, active, onSize }: {
+  entry: Entry; thumbnail?: boolean; active: boolean; onSize?: (size: Size) => void;
+}) {
   const [failed, setFailed] = useState(false);
   const [stagedUri, setStagedUri] = useState<string>();
   const elevated = isRootEntry(entry);
@@ -46,20 +54,46 @@ function GalleryImage({ entry, thumbnail, active }: { entry: Entry; thumbnail?: 
       {!thumbnail && <Text style={gallery.count}>Image unavailable</Text>}
     </View>
   ) : (
-    <Image source={elevated ? stagedUri : entry.uri} style={gallery.image} recyclingKey={entry.id}
+    <Image source={elevated ? stagedUri : entry.uri} style={gallery.image} recyclingKey={entry.id + ':' + entry.modified}
+      onLoad={({ source }) => onSize?.({ width: source.width, height: source.height })}
       accessible={!thumbnail && active} accessibilityLabel={entry.name}
       autoplay={!thumbnail && active} enforceEarlyResizing
-      cachePolicy="memory" contentFit={thumbnail ? 'cover' : 'contain'} onError={() => setFailed(true)} />
+      cachePolicy="none" contentFit={thumbnail ? 'cover' : 'contain'} onError={() => setFailed(true)} />
   );
 }
 
-export function Gallery({ images, initialId, wrapNames, onClose, onMore }: {
+function PhotoPage({ entry, active, turns, width, height, onZoomChange }: Size & {
+  entry: Entry; active: boolean; turns: number; onZoomChange: (zoomed: boolean) => void;
+}) {
+  const [sourceSize, setSourceSize] = useState<Size>();
+  return <ZoomablePhoto width={width} height={height} turns={turns} active={active}
+    sourceSize={sourceSize} onZoomChange={onZoomChange}>
+    <GalleryImage entry={entry} active={active} onSize={setSourceSize} />
+  </ZoomablePhoto>;
+}
+
+function canRotate(entry: Entry) {
+  return !!storageAccess?.rotateImage && entry.uri.startsWith('file://') && !entry.symlink &&
+    (/^image\/(jpeg|png)$/i.test(entry.mime) || /\.(jpe?g|jpe|jfif|png)$/i.test(entry.name) ||
+      (Number(Platform.Version) >= 30 && (entry.mime === 'image/webp' || /\.webp$/i.test(entry.name))));
+}
+
+export type GalleryHandle = { close: () => void };
+
+export function Gallery({ ref, images, initialId, wrapNames, onClose, onMore, onSaved }: {
+  ref?: Ref<GalleryHandle>;
+  onSaved: (entry: Entry) => void;
   images: Entry[];
   initialId: string;
   wrapNames: boolean;
   onClose: () => void;
   onMore: (entry: Entry) => void;
 }) {
+  const [rotation] = useState(() => new PhotoRotation());
+  const [turns, setTurns] = useState(0);
+  const closing = useRef(false);
+  const [saving, setSaving] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const [selectedId, setSelectedId] = useState(initialId);
   const [viewport, setViewport] = useState({ width: 0, height: 0 });
   const pages = useRef<FlatList<Entry>>(null);
@@ -69,10 +103,46 @@ export function Gallery({ images, initialId, wrapNames, onClose, onMore }: {
   const selectedIndex = Math.max(0, images.findIndex(entry => entry.id === selectedId));
   const selected = images[selectedIndex];
   const { width, height } = viewport;
-  const onVisiblePage = useCallback(({ viewableItems }: { viewableItems: ListViewToken[] }) => {
+  async function save(entry: Entry, steps: number) {
+    setSaving(true);
+    const stat = await storageAccess!.rotateImage!(entry.uri, steps, entry.size, entry.modified);
+    const updated = { ...entry, modified: stat.modified ?? null, size: stat.size ?? null };
+    onSaved(updated);
+    setTurns(0);
+    setSaving(false);
+    return updated;
+  }
+
+  function leave(proceed: (updated: Entry) => void) {
+    void rotation.leave(selected, save, proceed, error => {
+      closing.current = false;
+      setSaving(false);
+      pages.current?.scrollToIndex({ index: selectedIndex, animated: false });
+      Alert.alert('Could not rotate ' + selected.name, error instanceof Error ? error.message : String(error), [
+        { text: 'Keep editing', style: 'cancel' },
+        { text: 'Discard rotation', style: 'destructive', onPress: () => {
+          rotation.discard();
+          setTurns(0);
+          proceed(selected);
+        } },
+      ]);
+    });
+  }
+
+  function close() {
+    closing.current = true;
+    if (selected) leave(onClose);
+    else onClose();
+  }
+
+  useImperativeHandle(ref, () => ({ close }));
+
+  function onVisiblePage({ viewableItems }: { viewableItems: ListViewToken[] }) {
     const visible = viewableItems[0];
-    if (visible) setSelectedId(visible.key);
-  }, []);
+    if (!closing.current && visible && (visible.key !== selectedId || saving)) leave(() => {
+      setSelectedId(visible.key);
+    });
+  }
 
   useEffect(() => {
     if (width > 0 && selectedId) {
@@ -82,21 +152,27 @@ export function Gallery({ images, initialId, wrapNames, onClose, onMore }: {
 
   function select(index: number) {
     const next = images[index];
-    if (!next || index === selectedIndex) return;
-    setSelectedId(next.id);
-    pages.current?.scrollToIndex({
-      index, animated: !reduceMotion && Math.abs(index - selectedIndex) === 1,
+    if (closing.current || !next || index === selectedIndex) return;
+    leave(() => {
+      setZoomed(false);
+      setSelectedId(next.id);
+      pages.current?.scrollToIndex({
+        index, animated: !reduceMotion && Math.abs(index - selectedIndex) === 1,
+      });
     });
   }
 
   return (
-    <View style={[gallery.screen, { paddingLeft: left, paddingRight: right }]}>
+    <GestureHandlerRootView style={[gallery.screen, { paddingLeft: left, paddingRight: right }]}>
       <View style={gallery.header}>
-        <IconButton icon={ArrowLeft} label="Back from photos" onPress={onClose} />
+        <IconButton icon={ArrowLeft} label="Back from photos" onPress={close} />
         <Text accessibilityRole="header" style={gallery.name} numberOfLines={wrapNames ? undefined : 1} ellipsizeMode="middle">
           {selected?.name ?? 'Photos'}
         </Text>
-        {selected && <IconButton icon={EllipsisVertical} label="Photo actions" onPress={() => onMore(selected)} />}
+        {saving ? <ActivityIndicator accessibilityLabel="Saving rotation" color={colors.lavender} /> :
+          selected && canRotate(selected) && <IconButton icon={RotateCw} label="Rotate clockwise"
+            active={!!turns} onPress={() => setTurns(rotation.rotate())} />}
+        {selected && <IconButton icon={EllipsisVertical} label="Photo actions" disabled={saving} onPress={() => leave(onMore)} />}
       </View>
       <View style={gallery.viewport} onLayout={event => {
         const { width, height } = event.nativeEvent.layout;
@@ -104,15 +180,14 @@ export function Gallery({ images, initialId, wrapNames, onClose, onMore }: {
       }}>
         {selected && width > 0 && height > 0 ? (
           <FlatList ref={pages} key={width} data={images} keyExtractor={entry => entry.id}
-            horizontal pagingEnabled showsHorizontalScrollIndicator={false} bounces={false}
+            horizontal scrollEnabled={!zoomed} pagingEnabled showsHorizontalScrollIndicator={false} bounces={false}
             extraData={selectedId}
             initialScrollIndex={selectedIndex} initialNumToRender={3} maxToRenderPerBatch={3} windowSize={3}
             getItemLayout={(_, index) => ({ index, length: width, offset: index * width })}
             onViewableItemsChanged={onVisiblePage} viewabilityConfig={visiblePage}
             renderItem={({ item }) => (
-              <View style={{ width, height }}>
-                <GalleryImage entry={item} active={item.id === selected?.id} />
-              </View>
+              <PhotoPage key={item.id + ':' + item.modified} entry={item} width={width} height={height}
+                active={item.id === selected.id} turns={item.id === selected.id ? turns : 0} onZoomChange={setZoomed} />
             )} />
         ) : !selected && <Text style={[gallery.count, gallery.empty]}>No photos in this folder.</Text>}
       </View>
@@ -129,7 +204,9 @@ export function Gallery({ images, initialId, wrapNames, onClose, onMore }: {
                 <Pressable accessibilityLabel={item.name} accessibilityRole="button" accessibilityState={{ selected: active }}
                   onPress={() => select(index)}
                   style={({ pressed }) => [gallery.thumbnail, active && gallery.current, pressed && gallery.pressed]}>
-                  <GalleryImage entry={item} thumbnail active={active} />
+                  <View style={[gallery.image, active && { transform: [{ rotate: (turns * 90) + 'deg' }] }]}>
+                    <GalleryImage key={item.id + ':' + item.modified} entry={item} thumbnail active={active} />
+                  </View>
                 </Pressable>
               );
             }} />
@@ -141,7 +218,7 @@ export function Gallery({ images, initialId, wrapNames, onClose, onMore }: {
           </Text>
         </View>
       )}
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
