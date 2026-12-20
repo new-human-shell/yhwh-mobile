@@ -1,0 +1,51 @@
+name: Reproduce YHWH Mobile 1.5.1 launch on Android
+
+on:
+  push:
+    branches: [test/android-1.5.1-startup]
+
+permissions:
+  contents: read
+
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Check the installed release on a clean phone
+        run: |
+          set -eu
+          curl -fsSL --retry 3 https://thedynamiclinker.com/yhwh/android/yhwh-mobile.apk -o current.apk
+          echo "7cad5c82336aed72f9c0546b2726e098cb0c6be151534568936fad17867c12fb  current.apk" | sha256sum -c -
+          if ! test -w /dev/kvm; then
+            sudo chgrp "$(id -gn)" /dev/kvm
+            sudo chmod g+rw /dev/kvm
+          fi
+          cat > test-phone.sh <<'TEST'
+          set -eu
+          adb shell svc power stayon true
+          adb shell input keyevent 82
+          adb shell getprop ro.product.cpu.abilist
+          adb install current.apk
+          pkg=org.rootenterprise.yhwhmobile
+          adb shell appops set "$pkg" MANAGE_EXTERNAL_STORAGE allow
+          adb logcat -c
+          adb shell am start -W -n "$pkg/.MainActivity"
+          sleep 14
+          adb logcat -d AndroidRuntime:E ReactNativeJS:V ReactNative:E DEBUG:E libc:F '*:S' | tail -n 180
+          adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true
+          adb shell uiautomator dump /data/local/tmp/view.xml || true
+          adb shell cat /data/local/tmp/view.xml | head -c 1800 || true
+          adb shell pidof "$pkg"
+          TEST
+      - name: Install and test on Android
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          ram-size: 3072M
+          disable-animations: false
+          emulator-boot-timeout: 240
+          script: bash test-phone.sh
