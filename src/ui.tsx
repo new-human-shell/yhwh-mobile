@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { NativeSheet } from './native-sheet';
+import { usePresentation } from './agent-presentation';
 
 export const colors = {
   background: '#1b1b20',
@@ -27,12 +28,13 @@ export function IconButton({ icon: Icon, label, onPress, disabled, active, style
   active?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
+  const agent=usePresentation();
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label}
       accessibilityState={{ disabled, selected: active }}
       onPress={onPress} disabled={disabled}
       style={({ pressed }) => [styles.icon, style, (pressed || active) && styles.highlight, disabled && styles.disabled]}>
-      <Icon size={21} strokeWidth={1.65} color={active ? colors.lavender : colors.muted} />
+      <Icon size={agent.iconSize ?? 21} strokeWidth={1.65} color={active ? agent.accent ?? colors.lavender : colors.muted} />
     </Pressable>
   );
 }
@@ -45,12 +47,13 @@ export function RowAction({ icon: Icon, label, detail, onPress, danger }: {
   danger?: boolean;
 }) {
   const tint = danger ? colors.danger : colors.text;
+  const agent=usePresentation();
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
-      style={({ pressed }) => [styles.action, pressed && styles.highlight]}>
-      <Icon size={20} color={danger ? tint : colors.lavender} strokeWidth={1.65} />
+      style={({ pressed }) => [styles.action, {minHeight:agent.buttonSize ?? 53}, pressed && styles.highlight]}>
+      <Icon size={agent.iconSize ?? 20} color={danger ? tint : agent.accent ?? colors.lavender} strokeWidth={1.65} />
       <View style={{ flex: 1 }}>
-        <Text style={[styles.actionLabel, { color: tint }]}>{label}</Text>
+        <Text style={[styles.actionLabel, { color: tint, fontSize:agent.labelSize ?? 16 }]}>{label}</Text>
         {detail && <Text style={styles.detail}>{detail}</Text>}
       </View>
     </Pressable>
@@ -69,11 +72,12 @@ export function Sheet({ open, title, onClose, onAfterClose, children, tall, full
   wrapTitle?: boolean;
   scroll?: boolean;
 }) {
+  const backgroundColor=usePresentation().panel ?? colors.panel;
   return (
     // Start naming at the top of a fully expanded sheet, even when the previous menu was scrolled.
-    <NativeSheet open={open} tall={tall || editingName} fullScreen={fullScreen} background={colors.panel}
+    <NativeSheet open={open} tall={tall || editingName} fullScreen={fullScreen} background={backgroundColor}
       onClose={onClose} onAfterClose={onAfterClose}>
-      <View style={styles.sheetContent}>
+      <View style={[styles.sheetContent,{backgroundColor}]}>
         <View style={styles.sheetHeader}>
           <Text style={styles.sheetTitle} numberOfLines={wrapTitle ? undefined : 1}>{title}</Text>
           <IconButton icon={X} label="Close menu" onPress={onClose} />

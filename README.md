@@ -1,5 +1,9 @@
 # YHWH Mobile
 
+**Connect agent** on the Android welcome screen opens the optional workshop. Try the offline Day clock example, or tap **Continue with ChatGPT** and ask for a dark green theme with large buttons. Review the proposed change, apply it and return to YHWH. Removing the snippet restores the previous appearance. Press Back from Browse to revisit the welcome screen. Samuel Mode hides this button.
+
+An extension can add interactive tools to the workshop, show a live clock and progress bar on Welcome, reorder the two welcome shortcuts, and change the appearance of the app. The separate Android module in `modules/yhwh-agent` accepts only validated display settings. It has no access to documents or cloud connections through its interfaces. The optional ChatGPT request sends the user's prompt and tool specification. Plan limits and credits may apply.
+
 YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. The bottom bar starts with **~**, **cd**, **history**, **+ New** and **Settings**. In **Settings → Bottom bar**, hold and drag to reorder shortcuts, tap − to remove one or add an action from the list. Scroll the bar sideways if needed. Settings always stays on the right. Tap **+ New** to choose **File** or **Folder**.
 
 In **cd**, hold a bookmark or its grip and drag to move it. Hold and release a bookmark without moving to select it. The order is saved. Use **Remove bookmark** to forget a shortcut. The **cd** menu and selection bar leave out **Delete**. Use **history → Clear history** to clear the visible list of recent files. Choose a startup folder in Settings or from a folder's menu to open it directly on launch. On Welcome, **Set**, **File**, **Folder** and search use that folder, or Home by default.
