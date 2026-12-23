@@ -1,0 +1,53 @@
+name: Build YHWH Mobile 1.8.0 for phones and x86_64 Android
+
+on:
+  push:
+    branches: [build/android-1.8.0-agent2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CI: "1"
+      NODE_ENV: production
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: npm run typecheck && node --experimental-strip-types --test test/*.test.mjs
+      - run: npx expo prebuild --platform android --no-install
+      - name: Assemble APK for Android phones
+        working-directory: android
+        run: |
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=3 \
+            -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -Pexpo.useLegacyPackaging=true
+      - name: Verify the signed APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk yhwh-mobile.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify --verbose --print-certs yhwh-mobile.apk
+          "$tools/aapt" dump badging yhwh-mobile.apk | grep -E "^(package|native-code):"
+          bash test/android-release.sh yhwh-mobile.apk "$tools/dexdump"
+          sha256sum yhwh-mobile.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yhwh-mobile
+          path: yhwh-mobile.apk
+          compression-level: 0
+          retention-days: 7
