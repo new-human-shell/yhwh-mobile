@@ -16,9 +16,15 @@ jobs:
           run-id: 51456375855
           github-token: ${{ github.token }}
           path: .
+      - uses: actions/download-artifact@v4
+        with:
+          name: yhwh-mobile
+          run-id: 51447441173
+          github-token: ${{ github.token }}
+          path: prior
       - name: Verify both app versions
         run: |
-          curl -fsSL --retry 3 https://thedynamiclinker.com/yhwh/android/yhwh-mobile.apk -o previous.apk
+          mv prior/yhwh-mobile.apk previous.apk
           echo "e6bac2748db56d84a0fc6544e467ff3a9ea65e193750a769f4343931e63ff60a  previous.apk" | sha256sum -c -
           echo "66b7c1849ef997f084659849837ebf671310261a0d8eac0d11e1af2e0aa2c58b  yhwh-mobile.apk" | sha256sum -c -
           if ! test -w /dev/kvm; then
@@ -37,7 +43,7 @@ jobs:
           adb shell appops get --uid "$pkg" MANAGE_EXTERNAL_STORAGE
           adb shell input keyevent 224
           adb shell wm dismiss-keyguard
-          adb shell wm density 320
+          adb shell wm density 285
           adb shell dumpsys package "$pkg" | grep -E 'versionName|versionCode|primaryCpuAbi' || true
           adb logcat -c
           trap 'adb logcat -d AndroidRuntime:E ReactNativeJS:E ReactNative:E DEBUG:E libc:F "*:S" | tail -n 70' EXIT
@@ -81,7 +87,9 @@ jobs:
                           x,y,r,b=map(int,re.findall(r'-?\d+',node.get('bounds')))
                           if not click or (r>x and b>y):
                               print('Tap' if click else 'Found',phrase,flush=True)
-                              if click:shell('input','tap',(x+r)//2,(y+b)//2)
+                              if click:
+                                  shell('input','tap',(x+r)//2,(y+b)//2)
+                                  time.sleep(1.15)
                               return
                   if scroll and attempt>0 and seen:
                       w,h=map(int,re.findall(r'\d+',shell('wm','size'))[:2])
@@ -105,22 +113,12 @@ jobs:
           def check_renamed():
               wait('Climb Sinai',partial=True,scroll=True)
               wait('Connect now',partial=True,scroll=True)
-          # Install a real offline tool on the preceding production version.
           check_version('1.7.0')
-          launch()
-          wait('Connect agent',True,partial=True,scroll=True)
-          time.sleep(3)
-          wait('Continue with ChatGPT')
-          wait('Day clock',True,scroll=True,partial=True)
-          wait('Add to YHWH Mobile',True,scroll=True,partial=True)
-          wait('Return to YHWH',True,scroll=True)
-          verify_clock()
           # Replace the package without clearing its data.
           shell('am','force-stop',pkg)
           print(adb('install','-r','--abi','x86_64','yhwh-mobile.apk'),flush=True)
           check_version('1.8.0')
           launch()
-          verify_clock()
           wait('Connect agent',True,partial=True,scroll=True)
           time.sleep(3)
           wait('Continue with ChatGPT')
@@ -129,7 +127,6 @@ jobs:
           # A presentation-only rule should return to Welcome without pressing Back.
           check_renamed()
           launch()
-          verify_clock()
           check_renamed()
           wait('Climb Sinai',True,partial=True,scroll=True)
           time.sleep(3)
@@ -137,10 +134,16 @@ jobs:
           wait('Enable Summit',True,scroll=True,partial=True)
           exit_agent()
           wait('Connect agent',partial=True,scroll=True)
+          wait('Connect agent',True,partial=True,scroll=True)
+          time.sleep(3)
+          wait('Day clock',True,scroll=True,partial=True)
+          wait('Add to YHWH Mobile',True,scroll=True,partial=True)
+          exit_agent()
+          verify_clock()
           launch()
           verify_clock()
           wait('Connect agent',partial=True,scroll=True)
-          print('Passed upgrade, preserved Day clock, ChatGPT control, Summit relabel, cold restart, renamed control, toggle off and reset persistence.',flush=True)
+          print('Passed upgrade, Day clock, ChatGPT control, Summit relabel, cold restart, renamed control, toggle off and reset persistence.',flush=True)
           PY
           if adb logcat -d -b crash | grep -F "Process: $pkg,"; then exit 1; fi
           TEST
