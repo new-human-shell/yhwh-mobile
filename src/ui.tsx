@@ -8,7 +8,7 @@ import { usePresentation } from './agent-presentation';
 import { resolveUI, type Part } from './agent-options';
 
 function frame(p:Part):ViewStyle {
-  const style:ViewStyle={};
+  const style: { -readonly [K in keyof ViewStyle]: ViewStyle[K] } ={};
   if(p.background)style.backgroundColor=p.background;
   if(p.radius!==undefined)style.borderRadius=p.radius;
   if(p.borderWidth!==undefined)style.borderWidth=p.borderWidth;

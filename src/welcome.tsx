@@ -13,7 +13,7 @@ function edge(align: Part['align']): 'flex-start' | 'center' | 'flex-end' {
 
 // Omit unset properties so the existing style sheet remains the default.
 function frame(p: Part): ViewStyle {
-  const style: ViewStyle = {};
+  const style: { -readonly [K in keyof ViewStyle]: ViewStyle[K] } = {};
   if (p.background) style.backgroundColor = p.background;
   if (p.borderColor) style.borderColor = p.borderColor;
   if (p.borderWidth != null || p.borderColor) style.borderWidth = p.borderWidth ?? 1;
@@ -25,7 +25,7 @@ function frame(p: Part): ViewStyle {
 }
 
 function lettering(p: Part, secondary = false): TextStyle {
-  const style: TextStyle = {};
+  const style: { -readonly [K in keyof TextStyle]: TextStyle[K] } = {};
   const size = secondary ? p.subtitleSize : p.size;
   const color = secondary ? p.subtitleColor ?? p.color : p.color;
   if (color) style.color = color;
