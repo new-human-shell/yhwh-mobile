@@ -43,7 +43,8 @@ jobs:
           adb shell appops get --uid "$pkg" MANAGE_EXTERNAL_STORAGE
           adb shell input keyevent 224
           adb shell wm dismiss-keyguard
-          adb shell wm density 285
+          adb shell wm size 720x3100
+          adb shell wm density 190
           adb shell dumpsys package "$pkg" | grep -E 'versionName|versionCode|primaryCpuAbi' || true
           adb logcat -c
           trap 'adb logcat -d AndroidRuntime:E ReactNativeJS:E ReactNative:E DEBUG:E libc:F "*:S" | tail -n 70' EXIT
@@ -86,10 +87,10 @@ jobs:
                           if not found: continue
                           x,y,r,b=map(int,re.findall(r'-?\d+',node.get('bounds')))
                           if not click or (r>x and b>y):
-                              print('Tap' if click else 'Found',phrase,flush=True)
+                              print('Tap' if click else 'Found',phrase,x,y,r,b,flush=True)
                               if click:
                                   shell('input','tap',(x+r)//2,(y+b)//2)
-                                  time.sleep(1.15)
+                                  time.sleep(1.9)
                               return
                   if scroll and attempt>0 and seen:
                       w,h=map(int,re.findall(r'\d+',shell('wm','size'))[:2])
