@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { Alert, AppState, Platform } from 'react-native';
+import { Alert, AppState, Platform, useWindowDimensions } from 'react-native';
 import { parseOptions, type Options } from './agent-options';
 
 const moduleApi = Platform.OS === 'android' ? requireOptionalNativeModule<{
@@ -21,13 +21,17 @@ function read() {
 const Presentation = createContext<Options>({});
 export function usePresentation() { return useContext(Presentation); }
 export function PresentationProvider({children}:{children:ReactNode}) {
-  const [options,setOptions]=useState(read);
+  const [options,setOptions]=useState<Options>(read);
+  const {width,height}=useWindowDimensions();
+  const isNight=()=>{const h=new Date().getHours();return h<6||h>=18};
+  const [night,setNight]=useState(isNight);
   useEffect(()=>{
     if (!moduleApi) return;
     const subscription=AppState.addEventListener('change',status=>{
-      if(status==='active')setOptions(read());
+      if(status==='active'){setOptions(read());setNight(isNight())}
     });
-    return ()=>subscription.remove();
+    const timer=setInterval(()=>setNight(isNight()),60000);
+    return ()=>{clearInterval(timer);subscription.remove()};
   },[]);
-  return <Presentation.Provider value={options}>{children}</Presentation.Provider>;
+  return <Presentation.Provider value={{...options,landscape:width>height,night}}>{children}</Presentation.Provider>;
 }

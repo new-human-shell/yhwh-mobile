@@ -5,6 +5,17 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type StyleProp, type Vie
 
 import { NativeSheet } from './native-sheet';
 import { usePresentation } from './agent-presentation';
+import { resolveUI, type Part } from './agent-options';
+
+function frame(p:Part):ViewStyle {
+  const style:ViewStyle={};
+  if(p.background)style.backgroundColor=p.background;
+  if(p.radius!==undefined)style.borderRadius=p.radius;
+  if(p.borderWidth!==undefined)style.borderWidth=p.borderWidth;
+  if(p.borderColor)style.borderColor=p.borderColor;
+  if(p.padding!==undefined)style.paddingHorizontal=style.paddingVertical=p.padding;
+  return style;
+}
 
 export const colors = {
   background: '#1b1b20',
@@ -29,12 +40,13 @@ export function IconButton({ icon: Icon, label, onPress, disabled, active, style
   style?: StyleProp<ViewStyle>;
 }) {
   const agent=usePresentation();
+  const icon=resolveUI(agent,'icon',label);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label}
       accessibilityState={{ disabled, selected: active }}
       onPress={onPress} disabled={disabled}
-      style={({ pressed }) => [styles.icon, style, (pressed || active) && styles.highlight, disabled && styles.disabled]}>
-      <Icon size={agent.iconSize ?? 21} strokeWidth={1.65} color={active ? agent.accent ?? colors.lavender : colors.muted} />
+      style={({ pressed }) => [styles.icon, style, frame(icon), (pressed || active) && styles.highlight, disabled && styles.disabled]}>
+      <Icon size={Math.min(icon.size ?? agent.iconSize ?? 21,36)} strokeWidth={1.65} color={icon.color ?? (active ? agent.accent ?? colors.lavender : colors.muted)} />
     </Pressable>
   );
 }
@@ -46,15 +58,20 @@ export function RowAction({ icon: Icon, label, detail, onPress, danger }: {
   onPress: () => void;
   danger?: boolean;
 }) {
-  const tint = danger ? colors.danger : colors.text;
   const agent=usePresentation();
+  const row=danger ? {} as Part : resolveUI(agent,'row',label);
+  const tint = danger ? colors.danger : row.color ?? colors.text;
+  const caption=row.match ? row.subtitle ?? detail : detail;
+  const name=row.match ? row.title ?? label : label;
   return (
     <Pressable accessibilityRole="button" onPress={onPress}
-      style={({ pressed }) => [styles.action, {minHeight:agent.buttonSize ?? 53}, pressed && styles.highlight]}>
+      style={({ pressed }) => [styles.action, {minHeight:agent.buttonSize ?? 53}, frame(row), pressed && styles.highlight]}>
       <Icon size={agent.iconSize ?? 20} color={danger ? tint : agent.accent ?? colors.lavender} strokeWidth={1.65} />
       <View style={{ flex: 1 }}>
-        <Text style={[styles.actionLabel, { color: tint, fontSize:agent.labelSize ?? 16 }]}>{label}</Text>
-        {detail && <Text style={styles.detail}>{detail}</Text>}
+        <Text style={[styles.actionLabel, { color: tint, fontSize:row.size ?? agent.labelSize ?? 16,
+          fontFamily:row.font,fontWeight:row.bold?'700':'400' }]}>{name}</Text>
+         {!!caption && <Text style={[styles.detail,{fontSize:row.subtitleSize??13,lineHeight:(row.subtitleSize??13)+5,
+          color:row.subtitleColor??colors.muted,fontFamily:row.font}]}>{caption}</Text>}
       </View>
     </Pressable>
   );
@@ -72,14 +89,23 @@ export function Sheet({ open, title, onClose, onAfterClose, children, tall, full
   wrapTitle?: boolean;
   scroll?: boolean;
 }) {
-  const backgroundColor=usePresentation().panel ?? colors.panel;
+  const options=usePresentation();
+  const heading=resolveUI(options,'sheet',title);
+  const backgroundColor=options.panel ?? colors.panel;
   return (
     // Start naming at the top of a fully expanded sheet, even when the previous menu was scrolled.
     <NativeSheet open={open} tall={tall || editingName} fullScreen={fullScreen} background={backgroundColor}
       onClose={onClose} onAfterClose={onAfterClose}>
       <View style={[styles.sheetContent,{backgroundColor}]}>
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle} numberOfLines={wrapTitle ? undefined : 1}>{title}</Text>
+        <View style={[styles.sheetHeader,frame(heading)]}>
+          <View style={{flex:1}}>
+            <Text style={{color:heading.color??colors.text,fontSize:heading.size??21,fontFamily:heading.font,
+              fontWeight:heading.bold===false?'400':'700'}} numberOfLines={wrapTitle ? undefined : 1}>
+              {heading.match ? heading.title??title : title}
+            </Text>
+            {heading.match && !!heading.subtitle && <Text style={{color:heading.subtitleColor??colors.muted,
+              fontSize:heading.subtitleSize??13}}>{heading.subtitle}</Text>}
+          </View>
           <IconButton icon={X} label="Close menu" onPress={onClose} />
         </View>
         {scroll ? <ScrollView key={editingName ? 'name' : 'menu'} nestedScrollEnabled automaticallyAdjustKeyboardInsets

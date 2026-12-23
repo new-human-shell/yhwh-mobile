@@ -55,3 +55,4 @@
 .ws-card .ws-list .ws-line{padding-top:6px}
 .ws-card .ws-list button{width:auto}
 [data-workshop]:empty{display:none!important}
+#ws-dialog .ws-mock{max-width:100%;width:fit-content;padding:9px 16px;display:grid;gap:3px;line-height:1.2;border:2px solid #5b665e;border-radius:4px;overflow-wrap:anywhere}

@@ -68,3 +68,15 @@ If both copies change, look for a conflict copy. Review deletion paths and which
 Use Node.js 22.13 or later. From this directory, run `npm ci` and `npm run typecheck`. Run `npm start` for Metro. With the platform toolchain installed, use `npx expo run:android --variant release` or `npx expo run:ios` to build and run locally. The `android-preview` and `ios-simulator` profiles in [eas.json](eas.json) build an installable Android APK and an iOS simulator development client.
 
 The cross-platform app in [src](src) ports the navigation and storage workflows from the original Android [YHWH Files snapshot](context/new-base-app-to-begin-from). The [legacy Androgen and Estrogen snapshots](context/old-legacy-apps-for-context) are project context. EAS builds use the runnable app source. The mark and Wadi el-Hol tracing come from YHWH El’s desktop assets.
+
+### Customize YHWH Mobile
+
+On Welcome, tap **Connect agent**. With a connected account that same button reads **/mnt/sinai** with **Talk to YHWH** below it. Tap it to change the app. The button returns to its original name after sign-out unless you give it your own label. Each requested change has a preview, a switch and an undo point in My snippets.
+
+Try “Use large amber text for cd, call it Bookshelf, and put Bookmarked folders underneath.” Or “Add a button above the welcome question that opens my home folder.” Existing controls keep their actions. New Welcome shortcuts can open bookmarks, home or the agent, or refresh. The Summit and Night trail examples work offline. Snippet transfers include the rules and their input values. Account state is evaluated on the new phone.
+
+The same rule can apply only when connected or disconnected, in portrait or landscape, or during the day or at night. Changes to existing controls use the ui array. Each rule names a stable target, an optional condition and the attributes to replace. Later active values win. A paired label example for Edit snippet JSON follows.
+
+```json
+{"title":"Reading room","place":"home","ui":[{"target":"places","title":"Bookshelf","subtitle":"Bookmarked folders","size":24,"subtitleSize":13,"color":"#e9c278"}]}
+```

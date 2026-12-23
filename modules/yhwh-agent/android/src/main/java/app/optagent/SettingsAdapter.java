@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import java.util.Arrays;
 import java.util.Iterator;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Persist the approved visual overlay separately from file-manager data. */
@@ -13,7 +14,12 @@ public final class SettingsAdapter {
     }
 
     public static String read(Context context) {
-        return store(context).getString("options","{}");
+        JSONObject values;
+        try { values=new JSONObject(store(context).getString("options","{}")); }
+        catch (Exception malformed) { values=new JSONObject(); }
+        // Runtime state is never part of a saved or user-editable overlay.
+        try { return values.put("connected",ChatAssistant.connected(context)).toString(); }
+        catch (org.json.JSONException e) { return "{\"connected\":false}"; }
     }
 
     private static boolean within(Object value,int min,int max) {
@@ -24,6 +30,9 @@ public final class SettingsAdapter {
 
     private static boolean allowed(String key,Object value) {
         switch(key) {
+            // These are inert rendering instructions, interpreted only by the UI.
+            case "ui": return value instanceof JSONArray && ((JSONArray)value).length()<=256;
+            case "connected": return false;
             case "theme": return Arrays.asList("ocean","forest","plum","black").contains(value);
             case "accent": return value instanceof String && ((String)value).matches("#[0-9a-fA-F]{6}");
             case "headingSize": return within(value,20,44);
@@ -37,7 +46,7 @@ public final class SettingsAdapter {
     }
 
     public static boolean apply(Context context,String json) {
-        if (json==null || json.length()>2048) return false;
+        if (json==null || json.length()>48000) return false;
         try {
             JSONObject values=new JSONObject(json);
             Iterator<String> keys=values.keys();
@@ -46,7 +55,10 @@ public final class SettingsAdapter {
                 if (!allowed(key,values.get(key))) return false;
             }
             String normalized=values.toString();
-            return normalized.equals(read(context)) || store(context).edit().putString("options",normalized).commit();
+            if (normalized==null || normalized.length()>48000) return false;
+            SharedPreferences prefs=store(context);
+            return normalized.equals(prefs.getString("options","{}")) ||
+                    prefs.edit().putString("options",normalized).commit();
         } catch (Exception e) { return false; }
     }
 }
