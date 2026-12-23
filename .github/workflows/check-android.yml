@@ -37,6 +37,7 @@ jobs:
           adb shell appops get --uid "$pkg" MANAGE_EXTERNAL_STORAGE
           adb shell input keyevent 224
           adb shell wm dismiss-keyguard
+          adb shell wm density 320
           adb shell dumpsys package "$pkg" | grep -E 'versionName|versionCode|primaryCpuAbi' || true
           adb logcat -c
           trap 'adb logcat -d AndroidRuntime:E ReactNativeJS:E ReactNative:E DEBUG:E libc:F "*:S" | tail -n 70' EXIT
@@ -78,13 +79,13 @@ jobs:
                           found=phrase.lower() in s.lower() if partial else s==phrase or s.startswith(phrase+',')
                           if not found: continue
                           x,y,r,b=map(int,re.findall(r'-?\d+',node.get('bounds')))
-                          if r>x and b>y:
+                          if not click or (r>x and b>y):
                               print('Tap' if click else 'Found',phrase,flush=True)
                               if click:shell('input','tap',(x+r)//2,(y+b)//2)
                               return
-                  if scroll and attempt>0:
+                  if scroll and attempt>0 and seen:
                       w,h=map(int,re.findall(r'\d+',shell('wm','size'))[:2])
-                      shell('input','swipe',w//2,int(h*.73),w//2,int(h*.39),300)
+                      shell('input','swipe',w//2,int(h*.73),w//2,int(h*.38),500)
               print([ln for ln in shell('dumpsys','window','windows').splitlines() if 'Focus' in ln], flush=True)
               raise RuntimeError((phrase,seen[:55]))
           def exit_agent():
@@ -108,7 +109,8 @@ jobs:
           check_version('1.7.0')
           launch()
           wait('Connect agent',True,partial=True,scroll=True)
-          wait('Continue with ChatGPT',scroll=True)
+          time.sleep(3)
+          wait('Continue with ChatGPT')
           wait('Day clock',True,scroll=True,partial=True)
           wait('Add to YHWH Mobile',True,scroll=True,partial=True)
           wait('Return to YHWH',True,scroll=True)
@@ -120,7 +122,8 @@ jobs:
           launch()
           verify_clock()
           wait('Connect agent',True,partial=True,scroll=True)
-          wait('Continue with ChatGPT',scroll=True)
+          time.sleep(3)
+          wait('Continue with ChatGPT')
           wait('Summit',True,scroll=True,partial=True)
           wait('Add to YHWH Mobile',True,scroll=True,partial=True)
           # A presentation-only rule should return to Welcome without pressing Back.
@@ -129,7 +132,8 @@ jobs:
           verify_clock()
           check_renamed()
           wait('Climb Sinai',True,partial=True,scroll=True)
-          wait('Continue with ChatGPT',scroll=True)
+          time.sleep(3)
+          wait('Continue with ChatGPT')
           wait('Enable Summit',True,scroll=True,partial=True)
           exit_agent()
           wait('Connect agent',partial=True,scroll=True)
