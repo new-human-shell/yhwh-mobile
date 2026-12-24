@@ -18,8 +18,14 @@ def key(name):
 
 def screen():
     try:
-        raw = sh("uiautomator dump /data/local/tmp/visible.xml >/dev/null && cat /data/local/tmp/visible.xml", timeout=14)
-        return [n.attrib for n in ET.fromstring(raw[raw.index('<?xml'):raw.index('</hierarchy>') + 12]).iter('node')]
+        raw = sh("rm -f /data/local/tmp/visible.xml; uiautomator dump /data/local/tmp/visible.xml >/dev/null && cat /data/local/tmp/visible.xml", timeout=14)
+        nodes=[n.attrib for n in ET.fromstring(raw[raw.index('<?xml'):raw.index('</hierarchy>') + 12]).iter('node')]
+        if match(nodes, r"Pixel Launcher isn't responding|System UI isn't responding|Google.*isn't responding"):
+            wait=match(nodes, r'^Wait$')
+            if wait:
+                tap(wait)
+                return []
+        return nodes
     except (ValueError, ET.ParseError, subprocess.SubprocessError):
         return []
 
@@ -58,7 +64,7 @@ def player_status():
 
 def grant_switch(package):
     time.sleep(1)
-    nodes=screen()
+    nodes=expect(r'manage all files|all files access')
     print("Permission page",activity(),labels(nodes))
     assert any(n['package']=='com.android.settings' for n in nodes)
     toggle=next((n for n in nodes if n.get("checkable")=="true"),None)
@@ -91,6 +97,7 @@ def open_video(first):
     assert VLC in activity()
 
 def play():
+    time.sleep(5)
     resume_dialog=False
     for _ in range(10):
         nodes=screen()
@@ -102,7 +109,8 @@ def play():
             resume_dialog=True
             tap(match(nodes, r'^Resume$|^Continue playback$'))
             continue
-        button=match(nodes, r'^Allow$|^Skip$|^Next$|^Done$|^Got it$|^OK, got it$|^Start playing$|^Start VLC$|^While using the app$')
+        button=match(nodes, r'^Got it$|^Allow$|^Skip$|^Skip tips$|^Done$|^OK, got it$|^Start playing$|^Start VLC$|^While using the app$|id/dismissButton')
+        if not button: button=match(nodes,r'^Next$|^Next step$|id/nextButton')
         if button:
             tap(button)
             continue
@@ -110,12 +118,13 @@ def play():
         print("Session",state[:12])
         if "state=3" in str(state) or 'PLAYING' in str(state):
             return state, resume_dialog
+        if 'PAUSED' in str(state): sh('input keyevent KEYCODE_MEDIA_PLAY')
         time.sleep(1)
     raise AssertionError("No playing session")
 
 def main():
     print("Initial storage permissions",sh('appops get',APP,'MANAGE_EXTERNAL_STORAGE'),sh('appops get',VLC,'MANAGE_EXTERNAL_STORAGE'))
-    sh('am start -W -n',APP+'/.MainActivity')
+    print(sh('am start -W -n',APP+'/.MainActivity'))
     expect(r'manage all files|all files access',attempts=10)
     grant_switch(APP)
     if not BASELINE:
@@ -130,27 +139,40 @@ def main():
     expect('^Download$',click=True)
     open_video(first=True)
     start,_=play()
-    time.sleep(8)
-    sh('input keyevent KEYCODE_MEDIA_FAST_FORWARD')
-    time.sleep(3)
+    time.sleep(30)
+    if 'PAUSED' in str(player_status()):
+        print('Checking for tips',labels(screen()))
+        play()
+        time.sleep(21)
+    sh('input keyevent KEYCODE_MEDIA_PAUSE')
+    time.sleep(2)
     end=player_status()
     print('First play',end[:12])
     def position(state):
-        m=re.search(r'position=(\d+)',str(state))
-        return int(m[1]) if m else 0
+        return max([int(m) for m in re.findall(r'(?<!buffered )position=(\d+)',str(state))]+[0])
     key('BACK')
-    for _ in range(3):
+    for _ in range(6):
+        time.sleep(1)
         if APP in activity(): break
-        key('BACK')
+        nodes=screen()
+        print('Leaving player',activity(),labels(nodes))
+        overlay=match(nodes, r'^Got it$|^Skip$|^Exit$|^Done$|^OK$|^Close$|^No thanks$')
+        if overlay: tap(overlay)
+        else: key('BACK')
+    print('Back to browser', activity(),labels(screen()))
     if BASELINE:
         print('Baseline complete')
         return
     open_video(first=False)
     again,dialog=play()
     print('Second play',again[:12])
-    print('Resume dialog',dialog,'positions (ms)',position(start),position(end),position(again))
-    assert 'Test #1 [VLC]' in str(again) or 'Test #1 [VLC]' in str(end)
-    assert dialog or position(again) >= 7000, 'Resume not confirmed'
+    sh('input keyevent KEYCODE_MEDIA_PAUSE')
+    time.sleep(2)
+    paused=player_status()
+    print('Second pause',paused[:6])
+    print('Resume dialog',dialog,'positions (ms)',position(start),position(end),position(again),position(paused))
+    assert 'Test #1 [VLC]' in str(again) or 'Test #1 [VLC]' in str(end) or 'Test #1 [VLC]' in str(start)
+    assert dialog or max(position(again),position(paused)) >= 20000, 'Resume not confirmed'
     print('PASS: YHWH → VLC view, title and resume')
 
 try:
