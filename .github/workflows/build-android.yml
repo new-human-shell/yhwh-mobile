@@ -1,8 +1,8 @@
-name: Build YHWH Mobile 1.10.4 for phones and x86_64 Android
+name: Build YHWH Mobile 1.10.5 for phones and x86_64 Android
 
 on:
   push:
-    branches: [build/android-1.10.4]
+    branches: [build/android-1.10.5]
   workflow_dispatch:
 
 permissions:

@@ -3,7 +3,7 @@
     "name": "YHWH",
     "slug": "yhwh-mobile",
     "owner": "notarealdeveloper",
-    "version": "1.10.4",
+    "version": "1.10.5",
     "scheme": "yhwh-mobile",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -19,7 +19,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1b1b20"
       },
-      "versionCode": 23,
+      "versionCode": 24,
       "permissions": [
         "android.permission.MANAGE_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",

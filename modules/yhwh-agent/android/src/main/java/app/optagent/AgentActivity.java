@@ -18,7 +18,7 @@ import android.window.OnBackInvokedDispatcher;
  * SettingsAdapter implements a small allowlist specific to the containing app. */
 public final class AgentActivity extends Activity {
     static final String APP_NAME = "YHWH Mobile";
-    static final String APP_VERSION = "1.10.4";
+    static final String APP_VERSION = "1.10.5";
     static final String RETURN_SCHEME = "yhwh-mobile-agent";
     private WebView web;
     private org.yhwh.runtime.NativeCapabilities capabilities;

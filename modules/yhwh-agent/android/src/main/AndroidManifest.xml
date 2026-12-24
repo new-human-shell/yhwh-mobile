@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
@@ -21,6 +24,14 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
         </intent>
+        <package android:name="org.rootenterprise.yhwhmobile"/>
+        <package android:name="com.thedynamiclinker.yhwh.weather.agent"/>
+        <package android:name="org.weboard.ime.preview"/>
+        <package android:name="com.thedynamiclinker.yhwh.cloud.preview"/>
+        <package android:name="com.thedynamiclinker.yhwh.health.mobile"/>
+        <package android:name="org.rootenterprise.ancestral"/>
+        <package android:name="com.thedynamiclinker.optimal"/>
+        <package android:name="org.rootenterprise.nostalgia.maker"/>
     </queries>
         <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -51,6 +62,23 @@
     <uses-feature android:name="android.hardware.bluetooth_le" android:required="false" />
     <uses-feature android:name="android.hardware.uwb" android:required="false" />
     <application>
+        <activity android:name="org.yhwh.updates.SuiteUpdatesActivity" android:exported="true"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="yhwh-updates" android:host="suite" android:path="/"/>
+            </intent-filter>
+        </activity>
+        <activity android:name="org.yhwh.updates.SuiteConfirmationActivity" android:exported="false"
+            android:excludeFromRecents="true" android:theme="@android:style/Theme.NoDisplay"/>
+        <receiver android:name="org.yhwh.updates.SuiteInstallResult" android:exported="false"/>
+        <service android:name="org.yhwh.updates.SuiteUpdateJob" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE"/>
+        <receiver android:name="org.yhwh.updates.SuiteUpdateRestore" android:exported="false">
+            <intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter>
+        </receiver>
     <activity android:name="app.featurehost.FeaturePageActivity" android:exported="false" android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
   <activity android:name="app.optagent.AgentActivity"
       android:exported="false" android:launchMode="singleTop"
