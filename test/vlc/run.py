@@ -32,7 +32,8 @@ def run():
         for n in nodes:
             label=(n.get("text") or n.get("content-desc") or "").lower().replace("’","'")
             rid=n.get("resource-id","")
-            if (tips and rid==VLC+":id/close" or
+            if (rid.endswith(":id/ok") and label=="got it" or
+                tips and rid==VLC+":id/close" or
                 n.get("package","").endswith("permissioncontroller") and label=="don't allow" or
                 n.get("package")=="android" and label in ("wait","ok") or
                 n.get("package")==VLC and label in ("resume","continue playback","skip tips")):
@@ -43,8 +44,9 @@ def run():
             if i>=1: break
         time.sleep(1)
     time.sleep(5)
-    for _ in range(4):
+    for _ in range(5):
         if "result " in log() or "No response" in log(): break
+        print("Back", [line.strip()[:180] for line in shell("dumpsys","window").splitlines() if "mCurrentFocus" in line][:1],flush=True)
         shell("input","keyevent","KEYCODE_BACK")
         time.sleep(1.6)
     print(log(),flush=True)
@@ -60,6 +62,7 @@ for pkg,apk in [(VLC,"vlc.apk"),(APP,"probe.apk")]:
     assert not shell("pm","list","packages",pkg)
     print(adb("install",apk),flush=True)
 shell("settings","put","system","screen_off_timeout","900000")
+shell("settings","put","secure","immersive_mode_confirmations","confirmed")
 try:
     a,b=run()
     assert a==25000
