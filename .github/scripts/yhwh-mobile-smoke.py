@@ -161,6 +161,9 @@ def diagnostics():
 
 
 def system_prompt(nodes):
+    app = [n for n in nodes if n.get("package") == PKG]
+    if any(label(n) == "review permissions?" for n in app):
+        return target(app, "Later")
     system = [n for n in nodes if n.get("package") in ("android", "com.android.systemui")]
     message = " ".join(label(n) for n in system).replace("’", "'")
     if "keeps stopping" in message or "has stopped" in message:
