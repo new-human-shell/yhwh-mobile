@@ -75,7 +75,7 @@ The cross-platform app in [src](src) ports the navigation and storage workflows 
 
 ### Customize YHWH Mobile
 
-On Welcome, tap **Connect agent**. With a connected account that same button reads **/mnt/sinai** with **Talk to YHWH** below it. Tap it to change the app. The button returns to its original name after sign-out unless you give it your own label. Each saved tool has a switch in My snippets.
+On Welcome, tap **Connect agent**. After connecting an account, the same button opens **Agent tools**. Saved custom labels still apply. Tap it to change the app. The button returns to its original name after sign-out unless you give it your own label. Each saved tool has a switch in My snippets.
 
 Choose **Apply with ChatGPT** to add a tool from a description. The app checks the reply before saving it. **Preview first** lets you try the result before installing it. Requests can use credits. A tool can add inputs, buttons, calculations and lists. It can only call actions the app supports. For a file list, choose a folder on your phone. The list stays local.
 

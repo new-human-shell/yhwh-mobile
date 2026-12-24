@@ -154,7 +154,8 @@ export function Welcome({ artwork, samuel, onPlaces, onHome, onRefresh }: {
 
   if (canUseAgent) {
     const agent = resolveUI(options,'agent');
-    add('agent',agent,60,button('agent',agent,agent.icon != null ? 'Connect agent' : '▣ Connect agent',showAgent,'Connect agent'));
+    const label=options.connected?'Agent tools':'Connect agent';
+    add('agent',agent,60,button('agent',agent,agent.icon != null ? label : '▣ '+label,showAgent,label));
   }
   textPart('greeting',resolveUI(options,'greeting'),70,'Ah! There you are.',welcome.greeting,options.showGreeting !== false);
   textPart('signoff',resolveUI(options,'signoff'),80,'Hey Abe, can I stay with you for a bit?',welcome.greeting,options.showGreeting !== false);

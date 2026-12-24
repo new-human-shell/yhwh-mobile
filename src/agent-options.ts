@@ -52,8 +52,7 @@ function readRule(input:unknown):Part[] {
 export function resolveUI(options:Options,target:string,label?:string):Part {
   const flags:Record<string,boolean>={always:true,connected:!!options.connected,disconnected:!options.connected,
     landscape:!!options.landscape,portrait:!options.landscape,night:!!options.night,day:!options.night};
-  const result:Part=target==='agent'&&options.connected?
-    {title:'/mnt/sinai',subtitle:'Talk to YHWH',size:26,subtitleSize:13,font:'monospace'}:{};
+  const result:Part={};
   for(const rule of options.ui||[]){
     if(rule.target!==target||!flags[rule.when||'always'])continue;
     if(rule.match&&rule.match.toLowerCase()!==label?.trim().toLowerCase())continue;
