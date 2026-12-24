@@ -1,0 +1,44 @@
+name: Inspect Android QA session
+on:
+  workflow_dispatch: {}
+permissions:
+  account:
+    role: runner
+jobs:
+  packages:
+    name: Inspect installed system apps
+    runs_on: linux-medium
+    environment: preview
+    steps:
+      - name: Check the project device through the native controller
+        run: |
+          set -eu
+          umask 077
+          python3 - <<'PY'
+          import json, os, subprocess, sys, urllib.request
+          session = "01a2a600-c427-71ce-9f67-72148d3276c2"
+          project = "4cccbf73-48e7-430c-a0f7-f43fed1b6720"
+          token = os.environ.get("EXPO_TOKEN")
+          if not token:
+              sys.exit("Project workflow identity unavailable.")
+          request = urllib.request.Request("https://api.expo.dev/v2/device-run-sessions/" + session,
+                                           headers={"Authorization": "Bearer " + token})
+          with urllib.request.urlopen(request, timeout=20) as response:
+              state = json.load(response)["data"]
+          if (state["appId"], state["id"], state["platform"], state["type"], state["status"]) != (
+                  project, session, "android", "agent-device", "in-progress"):
+              sys.exit("QA device is not available for this project.")
+          connection = state["remoteConfig"]
+          env = {key: os.environ[key] for key in ("PATH", "HOME", "TMPDIR") if key in os.environ}
+          env["AGENT_DEVICE_DAEMON_BASE_URL"] = connection["agentDeviceRemoteSessionUrl"]
+          env["AGENT_DEVICE_DAEMON_AUTH_TOKEN"] = connection["agentDeviceRemoteSessionToken"]
+          proc = subprocess.run(["npx","--yes","agent-device@0.22.11","apps","--all","--platform","android","--json"],
+                                env=env, capture_output=True, timeout=150)
+          if proc.returncode:
+              sys.exit("The project connected, but the package listing failed (exit %s)." % proc.returncode)
+          for package in ("org.rootenterprise.candidatecheck", "com.android.settings", "com.android.chrome"):
+              if package.encode() not in proc.stdout:
+                  sys.exit("Expected Android package was missing: " + package)
+              print("Verified installed package", package, flush=True)
+          print("Inspected the existing project device through the native controller.")
+          PY
