@@ -21,11 +21,15 @@ module.exports = function withSharedStorage(config) {
     app.$['android:requestLegacyExternalStorage'] = 'true';
 
     const permissions = (manifest['uses-permission'] ??= []);
-    for (const name of ['android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE']) {
+    const legacyPermissions = [
+      ['android.permission.READ_EXTERNAL_STORAGE', '32'],
+      ['android.permission.WRITE_EXTERNAL_STORAGE', '29'],
+    ];
+    for (const [name, maxSdkVersion] of legacyPermissions) {
       const previous = permissions.find(permission => permission.$['android:name'] === name);
       const attrs = {
         'android:name': name,
-        'android:maxSdkVersion': '29',
+        'android:maxSdkVersion': maxSdkVersion,
         'tools:replace': 'android:maxSdkVersion',
       };
       if (previous) Object.assign(previous.$, attrs);
