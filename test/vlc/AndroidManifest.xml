@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.yhwh.playbackcheck">
+  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
+  <application android:label="Video handoff check" android:allowBackup="false">
+    <activity android:name=".Probe" android:exported="true"/>
+    <provider android:name=".Probe$Clip" android:authorities="app.yhwh.playbackcheck.clip"
+       android:exported="false" android:grantUriPermissions="true"/>
+  </application>
+</manifest>

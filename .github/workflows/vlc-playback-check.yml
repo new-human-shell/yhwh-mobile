@@ -1,0 +1,41 @@
+name: Check VLC title and playback position with a single shared clip
+on:
+  push:
+    branches: [checks/vlc-playback]
+    paths: ['test/vlc/**', '.github/workflows/vlc-playback-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: test/vlc
+      - name: Download and check VLC for Android from VideoLAN
+        working-directory: test/vlc
+        run: |
+          name=VLC-Android-3.7.1-x86_64.apk
+          src=https://download.videolan.org/pub/videolan/vlc-android/3.7.1
+          curl -fsSL --proto '=https' --retry 2 "$src/$name.sha256" -o digest
+          curl -fsSL --proto '=https' --retry 2 "$src/$name" -o vlc.apk
+          hash=$(grep -Eo '[0-9a-fA-F]{64}' digest | head -1)
+          echo "$hash  vlc.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs vlc.apk
+      - name: Make a private test video and a disposable sender
+        working-directory: test/vlc
+        run: |
+          if ! command -v ffmpeg; then sudo apt-get update -qq && sudo apt-get install -qq -y ffmpeg; fi
+          bash build.sh
+          sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          target: default
+          disable-animations: true
+          script: cd test/vlc && python3 run.py
