@@ -19,9 +19,6 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1b1b20"
       },
-      "blockedPermissions": [
-        "android.permission.RECORD_AUDIO"
-      ],
       "versionCode": 23,
       "permissions": [
         "android.permission.MANAGE_EXTERNAL_STORAGE",
@@ -29,7 +26,8 @@
         "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_MEDIA_AUDIO",
         "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
-        "android.permission.POST_NOTIFICATIONS"
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.RECORD_AUDIO"
       ]
     },
     "plugins": [
@@ -49,7 +47,7 @@
         "expo-audio",
         {
           "microphonePermission": false,
-          "recordAudioAndroid": false,
+          "recordAudioAndroid": true,
           "enableBackgroundPlayback": false
         }
       ],
