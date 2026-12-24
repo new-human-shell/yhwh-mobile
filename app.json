@@ -3,7 +3,7 @@
     "name": "YHWH",
     "slug": "yhwh-mobile",
     "owner": "notarealdeveloper",
-    "version": "1.9.0",
+    "version": "1.9.1",
     "scheme": "yhwh-mobile",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -22,7 +22,7 @@
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO"
       ],
-      "versionCode": 16,
+      "versionCode": 17,
       "permissions": [
         "android.permission.MANAGE_EXTERNAL_STORAGE"
       ]
