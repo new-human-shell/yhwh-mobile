@@ -1,6 +1,7 @@
 package app.optagent;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentResolver;
 import android.content.Intent;
 import android.database.Cursor;
@@ -54,8 +55,12 @@ public final class FolderStream {
     }
 
     private static final class FileRef {
-        final String document, mime;
-        FileRef(String document, String mime) { this.document = document; this.mime = mime; }
+        final String document, mime, name;
+        FileRef(String document, String mime, String name) {
+            this.document = document;
+            this.mime = mime;
+            this.name = name;
+        }
     }
     private static final class Folder {
         final String document, prefix;
@@ -170,8 +175,14 @@ public final class FolderStream {
             }
             try {
                 Uri file = DocumentsContract.buildDocumentUriUsingTree(scan.tree, ref.document);
-                activity.startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(file, ref.mime)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(file, ref.mime)
+                        .putExtra(Intent.EXTRA_TITLE, ref.name)
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                view.setClipData(ClipData.newRawUri(ref.name, file));
+                if (ref.mime.startsWith("video/") || ref.mime.startsWith("audio/")) {
+                    view.putExtra("title", ref.name);
+                }
+                activity.startActivity(view);
             } catch (RuntimeException unavailable) {
                 send(id, "error", "No viewer could open this file. Check your access and installed apps.", true);
             }
@@ -249,7 +260,7 @@ public final class FolderStream {
                         if (mime == null || mime.isEmpty()) mime = "application/octet-stream";
                         long bytes = size < 0 || c.isNull(size) ? -1 : Math.max(-1, c.getLong(size));
                         String key = UUID.randomUUID().toString();
-                        scan.refs.put(key, new FileRef(document, mime));
+                        scan.refs.put(key, new FileRef(document, mime, name));
                         batch.put(new JSONObject().put("key", key).put("name", name).put("path", path)
                                 .put("size", bytes).put("mime", mime));
                         weight += name.length() + path.length() + mime.length() + 128;

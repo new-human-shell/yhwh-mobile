@@ -8,11 +8,12 @@ import {
 } from 'lucide-react-native';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
+  ActivityIndicator, Alert, AppState, BackHandler, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, useWindowDimensions, View,
 } from 'react-native';
 import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withTiming, Easing } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { AndroidPermissions, missingAndroidPermissions } from './android-permissions';
 import { archiveEntries } from './archive';
 import { dirtyEntries } from './cloud-jobs';
 import { Clouds, useClouds } from './clouds';
@@ -53,6 +54,7 @@ type Preferences = {
   thumbnails: boolean; folderThumbnails: boolean; wrapNames: boolean;
   inscriptions: boolean; fontSize: number; samuel: boolean;
   bottomBar?: Shortcut[];
+  offeredPermissions?: boolean;
   textMode?: 'read' | 'source';
   markdownMode?: Document['mode'];
   imageEnvironment?: ImageEnvironment;
@@ -75,7 +77,7 @@ type DirectoryTrail = { folder?: Entry; anchor?: Entry; back: Entry[]; forward: 
 type DirectoryCommand = DirectoryDirection | 'parent' | 'open' | 'home' | 'location';
 type DirectoryShortcutEvent = { command: DirectoryCommand; focusedEntryId?: string };
 type Menu =
-  | { type: 'browse' | 'new' | 'bottom-bar' | 'settings' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
+  | { type: 'browse' | 'new' | 'bottom-bar' | 'settings' | 'permissions' | 'sort' | 'startup' | 'path' | 'questions' | 'prefix' | 'image-paths' }
   | { type: 'clouds'; selected?: Cloud; picked?: Entry }
   | { type: 'command'; command?: FileCommand }
   | { type: 'ancestors'; entries: Entry[] }
@@ -273,6 +275,43 @@ export function FilesScreen() {
     });
     return () => { alive = false; };
   }, [boot]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !initialized || prefs.samuel || prefs.offeredPermissions) return;
+    let active = true;
+    void missingAndroidPermissions().then(missing => {
+      if (!active) return;
+      setSaved(state => ({ ...state, preferences: { ...state.preferences, offeredPermissions: true } }));
+      if (missing) Alert.alert('Review permissions?', 'You can allow photos, videos and audio for browsing, notifications for sign-in, and approximate location for tools. VLC has its own access switch.', [
+        { text: 'Later', style: 'cancel' },
+        { text: 'Review', onPress: () => setMenu({ type: 'permissions' }) },
+      ]);
+    }).catch(report);
+    return () => { active = false; };
+  }, [initialized, prefs.samuel, prefs.offeredPermissions]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'android' || !initialized || prefs.samuel) return;
+    let active = true;
+    let previouslyAllowed = true;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      void deviceHome().then(current => {
+        if (!active || !!current === previouslyAllowed) return;
+        previouslyAllowed = !!current;
+        if (current) {
+          setDevice(current);
+          setRevision(value => value + 1);
+        } else {
+          Alert.alert('Storage access is off', 'YHWH needs storage access to browse and edit shared files.', [
+            { text: 'Later', style: 'cancel' },
+            { text: 'Allow access', onPress: () => void requestDeviceHome().catch(report) },
+          ]);
+        }
+      }).catch(report);
+    });
+    return () => { active = false; subscription.remove(); };
+  }, [initialized, prefs.samuel]);
 
   useEffect(() => {
     if (!initialized) return;
@@ -1497,6 +1536,7 @@ export function FilesScreen() {
       <Sheet open={!!menu} fullScreen={menu?.type === 'clouds' || menu?.type === 'bottom-bar'}
         scroll={menu?.type !== 'bottom-bar'} title={
         menu?.type === 'bottom-bar' ? 'Bottom bar' :
+        menu?.type === 'permissions' ? 'Permissions' :
         menu?.type === 'command' ? (menu.command ? 'Edit command' : 'New command') :
         menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo' ? menu.entry.name :
           menu?.type === 'clouds' ? 'Clouds' : menu?.type === 'settings' ? 'Settings' : menu?.type === 'sort' ? 'Sort files' :
@@ -1511,7 +1551,7 @@ export function FilesScreen() {
         wrapTitle={prefs.wrapNames && (menu?.type === 'entry' || menu?.type === 'document' || menu?.type === 'photo')}
         editingName={menu?.type === 'name' || menu?.type === 'archive'}
         tall={menu?.type === 'clouds' || menu?.type === 'command' || menu?.type === 'settings' || menu?.type === 'destination' ||
-          menu?.type === 'entry' || menu?.type === 'image-paths'}>
+          menu?.type === 'entry' || menu?.type === 'permissions' || menu?.type === 'image-paths'}>
         {menu?.type === 'command' && <CommandEditor command={menu.command} showHidden={prefs.hidden}
           folders={[actionFolder, home, trail.anchor, ...places, root].filter((item): item is Entry => !!item?.folder)}
           onSave={saveCommand} />}
@@ -1576,7 +1616,10 @@ export function FilesScreen() {
           open={entry => closeMenuThen(() => openEntry(entry))} />}
         {menu?.type === 'bottom-bar' && <BottomBarEditor items={bottomBar}
           change={bottomBar => setPreference({ bottomBar })} />}
+        {menu?.type === 'permissions' && !prefs.samuel && Platform.OS === 'android' && <AndroidPermissions />}
         {menu?.type === 'settings' && <View style={styles.group}>
+          {!prefs.samuel && Platform.OS === 'android' && <RowAction icon={Shield} label="Permissions"
+            detail="YHWH and VLC" onPress={() => setMenu({ type: 'permissions' })} />}
           <RowAction icon={PanelBottom} label="Bottom bar" onPress={() => setMenu({ type: 'bottom-bar' })} />
           {cloudAction}
           <RowAction icon={needsPrefixRepair ? TriangleAlert : Info} danger={needsPrefixRepair} label="Hey You! Click Me."

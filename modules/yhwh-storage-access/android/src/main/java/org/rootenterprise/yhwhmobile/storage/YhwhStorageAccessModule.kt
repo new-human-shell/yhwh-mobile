@@ -13,7 +13,6 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
-import android.provider.Settings
 import android.system.Os
 import android.system.OsConstants
 import android.util.Base64
@@ -35,10 +34,9 @@ import java.io.InputStream
 import java.io.OutputStream
 
 private const val storageSettingsRequestCode = 9256
+private const val permissionReviewRequestCode = 9257
 private const val thumbnailPixels = 192
 private val imageVariables = listOf("IMAGE_PATH", "IMAGE_PATH_IS_RECURSIVE", "PREFIX", "PREFIXES")
-
-class YhwhSharedFileProvider : FileProvider()
 
 class YhwhStorageAccessModule : Module() {
   private var pendingRequest: Promise? = null
@@ -218,13 +216,17 @@ class YhwhStorageAccessModule : Module() {
       createLocalChild(Uri.parse(parentUri), name, directory).getValue("uri") as String
     }
 
-    AsyncFunction("openFile") { contentUri: String, mimeType: String, chooser: Boolean ->
+    AsyncFunction("openFile") { contentUri: String, mimeType: String, chooser: Boolean, name: String ->
       val activity = appContext.throwingActivity
       val uri = Uri.parse(contentUri)
       require(uri.scheme == "content") { "Opening a document requires a content URI." }
       val view = Intent(Intent.ACTION_VIEW).apply {
         setDataAndTypeAndNormalize(uri, mimeType)
-        clipData = ClipData.newRawUri(null, uri)
+        clipData = ClipData.newRawUri(name, uri)
+        putExtra(Intent.EXTRA_TITLE, name)
+        if (mimeType.startsWith("video/") || mimeType.startsWith("audio/")) {
+          putExtra("title", name) // VLC's PLAY_EXTRA_ITEM_TITLE
+        }
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
       }
 
@@ -232,6 +234,9 @@ class YhwhStorageAccessModule : Module() {
         return@AsyncFunction "no-handler"
       }
 
+      if (runCatching { offerVlcAccess(activity, view, chooser) }.getOrDefault(false)) {
+        return@AsyncFunction "offer-vlc"
+      }
       try {
         activity.startActivity(if (chooser) Intent.createChooser(view, "Open in") else view)
         "opened"
@@ -242,47 +247,27 @@ class YhwhStorageAccessModule : Module() {
       }
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("hasVlc") { hasVlc(appContext.applicationContext) }
+
+    AsyncFunction("openStorageSettings") { target: String, promise: Promise ->
+      showSettings(target, permissionReviewRequestCode, promise)
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("requestHome") { promise: Promise ->
       val existing = sharedStorageHome()
       if (existing != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
         promise.resolve(existing)
-        return@AsyncFunction
-      }
-      if (pendingRequest != null) {
-        promise.reject("ERR_SETTINGS_IN_PROGRESS", "Storage settings are already open.", null)
-        return@AsyncFunction
-      }
-      val activity = appContext.currentActivity
-      if (activity == null) {
-        promise.reject("ERR_STORAGE_SETTINGS_UNAVAILABLE", "Could not open storage settings.", null)
-        return@AsyncFunction
-      }
-
-      pendingRequest = promise
-      try {
-        val packageUri = Uri.fromParts("package", activity.packageName, null)
-        try {
-          activity.startActivityForResult(
-            Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, packageUri),
-            storageSettingsRequestCode
-          )
-        } catch (_: ActivityNotFoundException) {
-          activity.startActivityForResult(
-            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
-            storageSettingsRequestCode
-          )
-        }
-      } catch (error: Exception) {
-        pendingRequest = null
-        promise.reject("ERR_STORAGE_SETTINGS_UNAVAILABLE", "Could not open storage settings.", error)
+      } else {
+        showSettings("yhwh", storageSettingsRequestCode, promise)
       }
     }.runOnQueue(Queues.MAIN)
 
     OnActivityResult { _, (requestCode) ->
-      if (requestCode == storageSettingsRequestCode) {
+      if (requestCode == storageSettingsRequestCode || requestCode == permissionReviewRequestCode) {
         val promise = pendingRequest
         pendingRequest = null
-        promise?.resolve(sharedStorageHome())
+        if (requestCode == storageSettingsRequestCode) promise?.resolve(sharedStorageHome())
+        else promise?.resolve()
       }
     }
 
@@ -290,6 +275,20 @@ class YhwhStorageAccessModule : Module() {
       pendingRequest?.resolve()
       pendingRequest = null
       root.release()
+    }
+  }
+
+  private fun showSettings(target: String, code: Int, promise: Promise) {
+    if (pendingRequest != null) {
+      promise.reject("ERR_SETTINGS_IN_PROGRESS", "Storage settings are already open.", null)
+      return
+    }
+    pendingRequest = promise
+    try {
+      openStorageSettings(appContext.throwingActivity, target, code)
+    } catch (error: Exception) {
+      pendingRequest = null
+      promise.reject("ERR_STORAGE_SETTINGS_UNAVAILABLE", error.message ?: "Could not open storage settings.", error)
     }
   }
 

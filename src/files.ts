@@ -1,6 +1,6 @@
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
-import { PermissionsAndroid, Platform } from 'react-native';
+import { Alert, PermissionsAndroid, Platform } from 'react-native';
 import storageAccess, { type FolderGrant, type ListedEntry } from '../modules/yhwh-storage-access/src/YhwhStorageAccessModule';
 import { summarizeChildren, type FolderSummary } from './folder-summary';
 import { decodeTextFile, encodeTextFile, isPdfBytes, type TextEncoding } from './text-file';
@@ -708,6 +708,22 @@ function openingMime(entry: Entry): string {
   return entry.mime && entry.mime !== binaryMime ? entry.mime : mimeFor(entry.name);
 }
 
+async function offerVlcSetup(): Promise<void> {
+  const setup = await new Promise<boolean>(resolve => {
+    Alert.alert('Using VLC?', 'VLC needs its own storage access to remember your place. Allow access for VLC in Android settings, then come back to play. If access is already on, tap Play now.', [
+      { text: 'Play now', onPress: () => resolve(false) },
+      { text: 'VLC settings', onPress: () => resolve(true) },
+    ], { cancelable: true, onDismiss: () => resolve(false) });
+  });
+  if (setup) {
+    try {
+      await storageAccess?.openStorageSettings?.('vlc');
+    } catch {
+      Alert.alert('VLC settings', 'Open Android Settings → Apps → VLC to check storage permissions.');
+    }
+  }
+}
+
 async function launchAndroidViewer(entry: Entry, mime: string, chooser: boolean): Promise<boolean> {
   if (Platform.OS !== 'android' || !storageAccess?.openFile) return false;
   requireReadableFile(entry);
@@ -721,11 +737,15 @@ async function launchAndroidViewer(entry: Entry, mime: string, chooser: boolean)
     if (!source.exists) throw new Error(`${entry.name} is no longer available.`);
     uri = entry.uri.startsWith('content://') ? entry.uri : source.contentUri;
   }
-  let launched = await storageAccess.openFile(uri, mime, chooser);
+  let launched = await storageAccess.openFile(uri, mime, chooser, entry.name);
+  if (launched === 'offer-vlc') {
+    await offerVlcSetup();
+    launched = await storageAccess.openFile(uri, mime, chooser, entry.name);
+  }
   if (launched === 'cannot-grant' && !isSandboxLocation(entry) && !isRootEntry(entry)) {
     // A document provider can allow reading while prohibiting forwarding its URI.
     const staged = new File(await uriForSharing(entry));
-    launched = await storageAccess.openFile(staged.contentUri, mime, chooser);
+    launched = await storageAccess.openFile(staged.contentUri, mime, chooser, entry.name);
   }
   if (launched === 'cannot-grant') throw new Error(`Could not give the viewer read access to ${entry.name}.`);
   if (launched === 'no-handler') throw new Error(`No installed app can open ${entry.name}.`);

@@ -36,6 +36,10 @@ Touch and hold a file or folder for 400 ms to select it. A short pulse confirms 
 
 ## Storage
 
+On Android, **Settings → Permissions** shows YHWH's storage and media permissions. Choose **Request missing YHWH permissions** to review the remaining Android prompts together, or tap individual rows. Android lists **All files access** separately. Location is for tools and notifications are for sign-in. You can decline either and keep browsing.
+
+If you use VLC, choose **VLC · All files access** and allow VLC to manage shared storage. For versions without that switch, use **VLC · App info → Permissions** and allow video access. YHWH passes the filename and temporary read access to the chosen viewer. For phone-storage videos, VLC can request the original path to match its playback history. Returning to the same video also depends on VLC's history and resume settings. Private copies and files from other document providers may only support temporary playback.
+
 On Android, press **Ctrl+L** to enter an absolute path such as `/storage/emulated/0/Download`. YHWH uses Android's permissions for each operation and displays access errors for the path you tried. When **All files access** is missing, YHWH asks for it at startup. Allow access in Android settings and return to the app. If you declined, tap **Retry** to reopen the request.
 
 Choose **Open shell path** to give Android's system shell an expression such as `"$PWD/Download"` or `"$(pwd)/Download"`. The shell runs with YHWH's normal app permissions.

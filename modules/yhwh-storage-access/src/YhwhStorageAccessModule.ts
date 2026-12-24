@@ -17,6 +17,8 @@ type StorageAccessModule = {
   imageEnvironment?(): Promise<ImageEnvironment>;
   evaluateShellPath?(expression: string, cwd: string | null, home: string | null, environment: ImageEnvironment): Promise<string>;
   getHome?(): Promise<string | null>;
+  hasVlc?(): Promise<boolean>;
+  openStorageSettings?(target: 'yhwh' | 'vlc' | 'vlc-details'): Promise<void>;
   requestHome?(): Promise<string | null>;
   createSharedChild?(parentUri: string, name: string, directory: boolean): string;
   pickFolder?(): Promise<FolderGrant | null>;
@@ -38,7 +40,7 @@ type StorageAccessModule = {
   pdfPage?(fileUri: string, page: number): Promise<{ uri: string; pages: number }>;
   videoThumbnail?(fileUri: string): Promise<string | null>;
   sharedContentUri?(fileUri: string): Promise<string | null>;
-  openFile?(contentUri: string, mimeType: string, chooser: boolean): Promise<'opened' | 'no-handler' | 'cannot-grant'>;
+  openFile?(contentUri: string, mimeType: string, chooser: boolean, name: string): Promise<'offer-vlc' | 'opened' | 'no-handler' | 'cannot-grant'>;
   openIn?(fileUri: string, mimeType: string): Promise<boolean>;
 };
 
