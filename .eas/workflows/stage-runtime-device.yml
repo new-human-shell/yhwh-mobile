@@ -1,0 +1,24 @@
+name: Stage eight Android runtime candidates
+on:
+  workflow_dispatch: {}
+permissions:
+  account:
+    role: runner
+jobs:
+  stage:
+    name: Verify and install eight private APKs
+    runs_on: linux-medium
+    environment: preview
+    steps:
+      - uses: eas/checkout
+      - name: Install the pinned device controller
+        run: |
+          env -u EXPO_TOKEN npm install --ignore-scripts --no-audit --no-fund --prefix "$HOME/.runtime-proof-cli" agent-device@0.22.11
+      - name: Stage the current private Android device
+        run: |
+          python3 .eas/scripts/stage-runtime-device.py "$HOME/.runtime-proof-cli/node_modules/.bin/agent-device"
+      - uses: eas/upload_artifact
+        with:
+          type: other
+          name: install-receipt
+          path: install-receipt.json
