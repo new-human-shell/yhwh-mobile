@@ -1,0 +1,68 @@
+name: Check video playback on a fresh Android emulator
+on:
+  push:
+    branches: ['test/android-vlc-verify1']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  player:
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Get the signed app from its verified build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/51488916731 | jq -e '.head_sha == "99c2a8ed1427b743fb7405044aa47ea4deb4f0dd" and .conclusion == "success"'
+          gh run download 51488916731 -n yhwh-mobile -D app
+          echo "e6d0c4ce46bbba9912e0d18146c500ac57430b6ee61146a87e714679d37787f8  app/yhwh-mobile.apk" | sha256sum -c -
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs app/yhwh-mobile.apk
+          "$(dirname "$tools")/aapt" dump permissions app/yhwh-mobile.apk
+      - name: Download VideoLAN release and prepare a synthetic five-minute video
+        run: |
+          set -euo pipefail
+          name=VLC-Android-3.6.5-x86_64.apk
+          base=https://download.videolan.org/pub/videolan/vlc-android/3.6.5
+          curl --connect-timeout 10 --max-time 45 --retry 2 -fsSL "$base/$name.sha256" -o checksum
+          curl --connect-timeout 10 --max-time 45 --retry 2 -fsSL "$base/$name" -o "$name"
+          echo "$(grep -Eo '[a-f0-9]{64}' checksum)  $name" | sha256sum -c -
+          if ! command -v ffmpeg; then
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=12 -qq update >/dev/null
+            sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=12 -qq install --no-install-recommends ffmpeg >/dev/null
+          fi
+          ffmpeg -loglevel error -f lavfi -i testsrc2=s=320x180:r=8 -f lavfi -i anullsrc=r=44100:cl=stereo \
+            -t 300 -c:v libx264 -crf 32 -preset ultrafast -pix_fmt yuv420p -c:a aac -movflags +faststart sample.mp4
+      - name: Boot Android 15 and exercise the file manager and VLC
+        env:
+          BASELINE: '0'
+        run: |
+          set -euo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          sdkmanager --install 'system-images;android-35;google_apis;x86_64' emulator platform-tools >/dev/null
+          export ANDROID_USER_HOME="$HOME/.android" ANDROID_EMULATOR_HOME="$HOME/.android" ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd -n test -k 'system-images;android-35;google_apis;x86_64' -d pixel_6 -p "$ANDROID_AVD_HOME/test.avd"
+          avdmanager list avd
+          test -s "$ANDROID_AVD_HOME/test.avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s/test.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" >"$ANDROID_AVD_HOME/test.ini"
+          emulator -list-avds | grep -Fx test
+          sudo setfacl -m "u:$USER:rw" /dev/kvm || sudo chown "$USER" /dev/kvm
+          adb start-server
+          emulator -avd test -no-window -no-boot-anim -no-audio -gpu swiftshader -no-snapshot -camera-back none -camera-front none > /tmp/avd.log 2>&1 &
+          trap 'tail -25 /tmp/avd.log; adb emu kill || true' EXIT
+          avd_pid=$!
+          sleep 5
+          kill -0 "$avd_pid"
+          timeout 200 bash -c 'adb wait-for-device; until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent 82
+          for value in animator_duration_scale transition_animation_scale window_animation_scale; do adb shell settings put global "$value" 0; done
+          adb install VLC-Android-3.6.5-x86_64.apk
+          adb install app/yhwh-mobile.apk
+          adb push sample.mp4 "/sdcard/Download/Test #1 [VLC].mp4"
+          python3 -u test/vlc-smoke.py
