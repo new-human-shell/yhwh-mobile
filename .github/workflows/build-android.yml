@@ -1,8 +1,8 @@
-name: Build YHWH Mobile 1.9.2 for phones and x86_64 Android
+name: Build YHWH Mobile 1.10.0 for phones and x86_64 Android
 
 on:
   push:
-    branches: [build/android-1.9.2-agent]
+    branches: [build/android-1.10.0-agent]
   workflow_dispatch:
 
 permissions:
