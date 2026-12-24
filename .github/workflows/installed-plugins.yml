@@ -1,0 +1,43 @@
+name: Test installed mobile plugin and native folder picker
+on:
+  push:
+    branches: [checks/installed-plugins-1.10.2]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Fetch the signed APK from its release build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD: '51493352931'
+          EXPECTED: ca2834254cd7633dd6ef245f351690e41a0412c9
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          for attempt in {1..120}; do
+            state=$(gh api "repos/$repo/actions/runs/$BUILD" --jq '.status')
+            if [[ "$state" == completed ]]; then break; fi
+            sleep 10
+          done
+          gh api "repos/$repo/actions/runs/$BUILD" | jq -e --arg sha "$EXPECTED" --arg repo "$repo" '.head_repository.full_name == $repo and .head_sha == $sha and .conclusion == "success"'
+          gh run download "$BUILD" --repo "$repo" --name yhwh-mobile --dir "$RUNNER_TEMP/build"
+          cp "$RUNNER_TEMP/build/yhwh-mobile.apk" .
+          echo "MOBILE_SHA256=$(sha256sum yhwh-mobile.apk | cut -d' ' -f1)" >> "$GITHUB_ENV"
+      - name: Enable emulator acceleration
+        run: sudo setfacl -m "u:$USER:rw" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_6
+          target: default
+          disable-animations: true
+          script: python3 .github/scripts/yhwh-mobile-smoke.py device
