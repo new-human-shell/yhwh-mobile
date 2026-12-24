@@ -1,8 +1,8 @@
 # YHWH Mobile
 
-**Connect agent** on the Android welcome screen opens the optional workshop. Try the offline Day clock example, or tap **Continue with ChatGPT** and ask for a dark green theme with large buttons. Review the proposed change, apply it and return to YHWH. Removing the snippet restores the previous appearance. Press Back from Browse to revisit the welcome screen. Samuel Mode hides this button.
+**Connect agent** on the Android welcome screen opens the optional workshop. Try the offline Day clock example, or tap **Continue with ChatGPT** and ask for a dark green theme with large buttons. After applying a change, return to YHWH. Removing the snippet restores the previous appearance. Press Back from Browse to revisit the welcome screen. Samuel Mode hides this button.
 
-An extension can add interactive tools to the workshop, show a live clock and progress bar on Welcome, reorder the two welcome shortcuts, and change the appearance of the app. The separate Android module in `modules/yhwh-agent` accepts only validated display settings. It has no access to documents or cloud connections through its interfaces. The optional ChatGPT request sends the user's prompt and tool specification. Plan limits and credits may apply.
+An extension can add interactive tools to the workshop, show a live clock and progress bar on Welcome, reorder the two welcome shortcuts, and change the appearance of the app. The separate Android module in `modules/yhwh-agent` checks each tool. It can list files in a folder you choose. Tools do not receive cloud credentials. The optional ChatGPT request sends the user's prompt and tool specification. Plan limits and credits may apply.
 
 YHWH is a local file manager and text editor for Android and iOS. On the welcome screen, **~** opens the device home and **cd** shows bookmarks. The bottom bar starts with **~**, **cd**, **history**, **+ New** and **Settings**. In **Settings → Bottom bar**, hold and drag to reorder shortcuts, tap − to remove one or add an action from the list. Scroll the bar sideways if needed. Settings always stays on the right. Tap **+ New** to choose **File** or **Folder**.
 
@@ -71,7 +71,11 @@ The cross-platform app in [src](src) ports the navigation and storage workflows 
 
 ### Customize YHWH Mobile
 
-On Welcome, tap **Connect agent**. With a connected account that same button reads **/mnt/sinai** with **Talk to YHWH** below it. Tap it to change the app. The button returns to its original name after sign-out unless you give it your own label. Each requested change has a preview, a switch and an undo point in My snippets.
+On Welcome, tap **Connect agent**. With a connected account that same button reads **/mnt/sinai** with **Talk to YHWH** below it. Tap it to change the app. The button returns to its original name after sign-out unless you give it your own label. Each saved tool has a switch in My snippets.
+
+Choose **Apply with ChatGPT** to add a tool from a description. The app checks the reply before saving it. **Preview first** lets you try the result before installing it. Requests can use credits. A tool can add inputs, buttons, calculations and lists. It can only call actions the app supports. For a file list, choose a folder on your phone. The list stays local.
+
+Open **My snippets** to edit a tool or use **Undo**. **Version history** keeps up to ten previous sets of tools on the device, depending on size and available space. **Export all** saves the current set and its values. Keep that file private. Use **Import** in the same app on another phone to restore it. The export omits older versions and sign-in details.
 
 Try “Use large amber text for cd, call it Bookshelf, and put Bookmarked folders underneath.” Or “Add a button above the welcome question that opens my home folder.” Existing controls keep their actions. New Welcome shortcuts can open bookmarks, home or the agent, or refresh. The Summit and Night trail examples work offline. Snippet transfers include the rules and their input values. Account state is evaluated on the new phone.
 
