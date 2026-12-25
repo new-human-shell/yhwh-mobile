@@ -1,0 +1,35 @@
+name: Read iOS audio test result
+on:
+  push:
+    branches: [check/mobile-mix-ios-audio]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  summary:
+    runs-on: macos-26
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: simulator-test-result
+          path: result.xcresult
+          github-token: ${{ github.token }}
+          run-id: 51860412193
+      - name: Show the failed assertion and run activities
+        run: |
+          xcrun xcresulttool get test-results summary --path result.xcresult
+          xcrun xcresulttool get test-results activities --path result.xcresult --test-id 'MixedVideoUITests/testUnmutedVideoMixesWithBackgroundAppAndHandsOff()' > activity.json || true
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          if Path('activity.json').stat().st_size:
+              def visit(node):
+                  if isinstance(node, dict):
+                      if node.get('title'):
+                          print(node['title'][:800])
+                      for value in node.values(): visit(value)
+                  if isinstance(node, list):
+                      for child in node: visit(child)
+              visit(json.loads(Path('activity.json').read_text()))
+          PY
