@@ -37,6 +37,10 @@ public final class YhwhStorageAccessModule: Module {
       }
     }.runOnQueue(folderQueue)
 
+    AsyncFunction("rotateImage") { (file: URL, turns: Int, size: Int?, modified: Double?) throws -> [String:Any] in
+      try rotatePhoto(file, turns: turns, size: size, modified: modified)
+    }.runOnQueue(folderQueue)
+
     AsyncFunction("videoThumbnail") { (file: URL) async -> String? in
       guard file.isFileURL else { return nil }
       let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
