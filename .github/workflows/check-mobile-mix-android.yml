@@ -1,0 +1,70 @@
+name: Verify mixed playback on Android
+on:
+  push:
+    branches: ['check/mobile-mix-audio']
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Build run that uploaded the signed yhwh-mobile-mix artifact
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      run_id:
+        type: string
+        required: false
+permissions:
+  actions: read
+  contents: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Confirm the release under test
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51859969226" |             jq -e '.head_sha == "b5fd3989d1079152c8c4fbb97e54328d98ddf1ac" and .conclusion == "success"'
+      - uses: actions/download-artifact@v4
+        with:
+          name: yhwh-mobile-mix
+          run-id: ${{ inputs.run_id || (github.event_name == 'push' && '51859969226') || github.run_id }}
+          github-token: ${{ github.token }}
+          path: apk
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the independent audio app and video fixture
+        run: |
+          if ! command -v ffmpeg; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install --no-install-recommends ffmpeg
+          fi
+          bash test/android-mix/build-probe.sh probe.apk
+          ffmpeg -v error -f lavfi -i color=c=blue:s=160x90:r=4 -f lavfi -i sine=frequency=660:sample_rate=44100 \
+            -t 120 -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart sample.mp4
+      - name: Enable the emulator
+        run: sudo setfacl -m "u:$USER:rw" /dev/kvm || sudo chown "$USER" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 -u test/android-mix/check.py apk/yhwh-mobile-mix.apk probe.apk sample.mp4
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mixed-playback-diagnostics
+          path: |
+            mix-audio.txt
+            mix-logcat.txt
+            mix-ui.xml
+          if-no-files-found: ignore
