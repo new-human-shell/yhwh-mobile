@@ -38,7 +38,7 @@ private final class DirectoryShortcutViewController: ExpoRootViewController {
   }
 
   func updateShortcutCommands() {
-    setNeedsUpdateOfKeyCommands()
+    UIMenuSystem.main.setNeedsRebuild()
     if let module = YhwhDirectoryShortcutsModule.active, !module.enabledCommands.isEmpty,
        view.window?.isKeyWindow == true, presentedViewController == nil, !hasFocusedInput(view) {
       becomeFirstResponder()
