@@ -21,6 +21,7 @@ target.source_build_phase.add_file_reference(source)
 probe = project.new_target(:application, 'MixProbe', :ios, '16.4')
 probe.build_configurations.each do |config|
   config.build_settings.merge!(
+    'PRODUCT_NAME' => probe.name,
     'PRODUCT_BUNDLE_IDENTIFIER' => 'org.rootenterprise.yhwhmobilemix.testtone',
     'INFOPLIST_FILE' => File.expand_path('MixProbe-Info.plist', __dir__),
     'GENERATE_INFOPLIST_FILE' => 'NO',

@@ -11,6 +11,8 @@ on:
       - package*.json
       - modules/**
       - test/**
+      - '!test/ios/**'
+      - '!modules/**/ios/**'
   workflow_dispatch:
 
 permissions:
