@@ -3,10 +3,11 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { Alert, AppState, Platform, useWindowDimensions } from 'react-native';
 import { parseOptions, type Options } from './agent-options';
 
-const moduleApi = Platform.OS === 'android' ? requireOptionalNativeModule<{
+const moduleApi = requireOptionalNativeModule<{
   agentSettings(): string;
   openAgent(): Promise<void>;
-}>('YhwhAgent') : null;
+  addListener(event: 'onAgentDismiss', listener: () => void): { remove(): void };
+}>('YhwhAgent');
 
 export const supportsAgent = !!moduleApi;
 export function showAgent() {
@@ -30,8 +31,9 @@ export function PresentationProvider({children}:{children:ReactNode}) {
     const subscription=AppState.addEventListener('change',status=>{
       if(status==='active'){setOptions(read());setNight(isNight())}
     });
+    const workshop = Platform.OS === 'ios' ? moduleApi.addListener('onAgentDismiss', () => setOptions(read())) : null;
     const timer=setInterval(()=>setNight(isNight()),60000);
-    return ()=>{clearInterval(timer);subscription.remove()};
+    return ()=>{clearInterval(timer);subscription.remove();workshop?.remove()};
   },[]);
   return <Presentation.Provider value={{...options,landscape:width>height,night}}>{children}</Presentation.Provider>;
 }

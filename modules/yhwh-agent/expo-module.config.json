@@ -1,4 +1,16 @@
 {
-  "platforms": ["android"],
-  "android": { "modules": ["app.optagent.YhwhAgentModule"] }
+  "platforms": [
+    "android",
+    "apple"
+  ],
+  "android": {
+    "modules": [
+      "app.optagent.YhwhAgentModule"
+    ]
+  },
+  "apple": {
+    "modules": [
+      "YhwhAgentModule"
+    ]
+  }
 }
