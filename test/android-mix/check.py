@@ -58,6 +58,29 @@ def find(pattern, click=False):
     expect(poll, "Control missing: " + pattern, 60)
 
 
+def expect_system_viewer():
+    selected = False
+    def poll():
+        nonlocal selected
+        nodes = screen()
+        label = lambda n: n.get("text", "") or n.get("content-desc", "")
+        if any(label(n) == "System viewer read the video and audio tracks" for n in nodes):
+            return True
+        # With several video handlers Android owns the system chooser. Select
+        # our fixture there, exactly as a user selects their preferred viewer.
+        just_once = next((n for n in nodes if label(n).lower() == "just once"
+                          and n.get("enabled") == "true"), None)
+        if selected and just_once is not None:
+            tap(just_once)
+        else:
+            choice = next((n for n in nodes if label(n) == "Mix test viewer"), None)
+            if choice is not None:
+                tap(choice)
+                selected = True
+        return False
+    expect(poll, "The system viewer did not receive a readable video", 60)
+
+
 def uid(package):
     result = sh("pm", "list", "packages", "-U", package)
     return re.search(r"uid:(\d+)", result).group(1)
@@ -81,14 +104,6 @@ def main():
     adb("install", sys.argv[2])
     sh("appops", "set", APP, "MANAGE_EXTERNAL_STORAGE", "allow")
     adb("push", sys.argv[3], "/sdcard/Download/" + VIDEO)
-
-    # Isolate the system handoff: the testing APK is the single video handler on this emulator.
-    handlers = sh("cmd", "package", "query-activities", "--components", "-a", "android.intent.action.VIEW",
-                  "-c", "android.intent.category.DEFAULT", "-d", "content://fixture/sample", "-t", "video/mp4")
-    for component in handlers.splitlines():
-        if re.fullmatch(r"[\w.$]+/[\w.$]+", component.strip()) and not component.startswith(PROBE + "/"):
-            # Disable only the competing VIEW component, never its provider or package.
-            sh("pm", "disable-user", "--user", "0", "'" + component.strip() + "'")
 
     app_uid, probe_uid = uid(APP), uid(PROBE)
     assert app_uid != probe_uid
@@ -115,7 +130,7 @@ def main():
     find("^" + re.escape(VIDEO) + "$", click=True)
     expect(concurrent, "Reopening did not restart mixed playback")
     find("^System viewer$", click=True)
-    find("^System viewer read the video and audio tracks$")
+    expect_system_viewer()
     print("One tap launched a separate system handler with a readable video URI", flush=True)
 
 
@@ -123,7 +138,13 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
-        Path("mix-audio.txt").write_text(sh("dumpsys", "audio"))
-        Path("mix-logcat.txt").write_text(adb("logcat", "-d", "-t", "1200"))
-        Path("mix-ui.xml").write_text(sh("cat", "/data/local/tmp/mix-ui.xml"))
+        for path, command in [
+            ("mix-audio.txt", ["shell", "dumpsys", "audio"]),
+            ("mix-logcat.txt", ["logcat", "-d", "-t", "1200"]),
+            ("mix-ui.xml", ["shell", "cat", "/data/local/tmp/mix-ui.xml"]),
+        ]:
+            try:
+                Path(path).write_text(adb(*command))
+            except (OSError, subprocess.SubprocessError) as diagnostic_error:
+                print(f"Could not collect {path}: {diagnostic_error}", file=sys.stderr)
         raise
