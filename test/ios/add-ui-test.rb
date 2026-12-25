@@ -1,0 +1,26 @@
+# Expo generates the iOS project during prebuild. Add a simulator-only UI test
+# to that generated project so the test launches the identical Release app.
+require 'xcodeproj'
+
+project_path = Dir['ios/*.xcodeproj'].fetch(0)
+project = Xcodeproj::Project.open(project_path)
+app = project.targets.find { |target| target.product_type == 'com.apple.product-type.application' }
+target = project.new_target(:ui_test_bundle, 'WorkshopUITests', :ios, '16.4')
+target.add_dependency(app)
+target.build_configurations.each do |config|
+  config.build_settings.merge!(
+    'PRODUCT_BUNDLE_IDENTIFIER' => 'org.rootenterprise.yhwhmobile.uitests',
+    'GENERATE_INFOPLIST_FILE' => 'YES',
+    'SWIFT_VERSION' => '5.0',
+    'TEST_TARGET_NAME' => app.name
+  )
+end
+source = project.main_group.new_file(File.expand_path('WorkshopUITests.swift', __dir__))
+target.source_build_phase.add_file_reference(source)
+project.save
+
+scheme_path = File.join(project_path, 'xcshareddata', 'xcschemes', "#{app.name}.xcscheme")
+scheme = Xcodeproj::XCScheme.new(scheme_path)
+scheme.add_test_target(target)
+scheme.test_action.build_configuration = 'Release'
+scheme.save!

@@ -9,6 +9,6 @@ Pod::Spec.new do |s|
   s.swift_version = '5.0'
   s.static_framework = true
   s.dependency 'ExpoModulesCore'
-  s.source_files = '*.swift'
-  s.resource_bundles = { 'YhwhAgentAssets' => ['../android/src/main/assets/agent'] }
+  s.source_files = 'ios/*.swift'
+  s.resource_bundles = { 'YhwhAgentAssets' => ['android/src/main/assets/agent/*.{html,js,css}'] }
 end

@@ -11,6 +11,7 @@
   "apple": {
     "modules": [
       "YhwhAgentModule"
-    ]
+    ],
+    "podspecPath": "YhwhAgent.podspec"
   }
 }
