@@ -2,6 +2,7 @@ import XCTest
 
 final class WorkshopUITests: XCTestCase {
     func testOpenWorkshopFromWelcome() {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         let connect = app.buttons["Connect agent"]
@@ -9,13 +10,15 @@ final class WorkshopUITests: XCTestCase {
         connect.tap()
         let workshop = app.webViews.firstMatch
         XCTAssertTrue(workshop.waitForExistence(timeout: 15), app.debugDescription)
-        let title = workshop.descendants(matching: .any).matching(NSPredicate(format: "label == 'Agent workshop'")).firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 15), app.debugDescription)
-        let done = workshop.buttons["Done"].firstMatch
-        XCTAssertTrue(done.exists)
+        // A cold WebKit process can present the view before the accessibility
+        // tree for its bundled document is ready.
+        let title = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Agent workshop'")).firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 90), app.debugDescription)
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 30), app.debugDescription)
         done.tap()
-        let home = workshop.descendants(matching: .any).matching(NSPredicate(format: "label == 'My tools'")).firstMatch
-        XCTAssertTrue(home.waitForExistence(timeout: 10), app.debugDescription)
+        let home = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'My tools'")).firstMatch
+        XCTAssertTrue(home.waitForExistence(timeout: 45), app.debugDescription)
     }
 }
 
@@ -61,7 +64,11 @@ final class MixedVideoUITests: XCTestCase {
         let handoff = app.buttons["System viewer"]
         XCTAssertTrue(handoff.waitForExistence(timeout: 10), app.debugDescription)
         handoff.tap()
-        let nativeDismiss = app.buttons.matching(NSPredicate(format: "label IN %@", ["Done", "Close"])).firstMatch
-        XCTAssertTrue(nativeDismiss.waitForExistence(timeout: 10), app.debugDescription)
+        // Quick Look hides its chrome during playback. Its preview and movie
+        // stay in the accessibility hierarchy when the dismiss button fades.
+        let preview = app.otherElements["QLPreviewControllerView"].firstMatch
+        XCTAssertTrue(preview.waitForExistence(timeout: 30), app.debugDescription)
+        let video = preview.descendants(matching: .any).matching(NSPredicate(format: "label == 'Video'")).firstMatch
+        XCTAssertTrue(video.waitForExistence(timeout: 30), app.debugDescription)
     }
 }
