@@ -21,6 +21,7 @@ final class WorkshopUITests: XCTestCase {
 
 final class MixedVideoUITests: XCTestCase {
     func testUnmutedVideoMixesWithBackgroundAppAndHandsOff() throws {
+        continueAfterFailure = false
         let probe = XCUIApplication(bundleIdentifier: "org.rootenterprise.yhwhmobilemix.testtone")
         probe.launch()
         let status = probe.staticTexts["probe-status"]
@@ -33,6 +34,7 @@ final class MixedVideoUITests: XCTestCase {
         let beforeFrame = try XCTUnwrap(Int64(before.last ?? ""))
 
         let app = XCUIApplication()
+        app.launchArguments.append("-SeedMixVideo")
         app.launch()
         let home = app.buttons["~, device home"]
         XCTAssertTrue(home.waitForExistence(timeout: 45), app.debugDescription)

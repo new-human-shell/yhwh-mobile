@@ -64,11 +64,10 @@ jobs:
           xcrun simctl bootstatus "$device" -b
           apps=build/sim/Build/Products/Release-iphonesimulator
           xcrun simctl install "$device" "$apps/MixProbe.app"
-          app=$(find "$apps" -maxdepth 1 -name '*.app' ! -name '*Runner.app' ! -name 'MixProbe.app' -print -quit)
-          xcrun simctl install "$device" "$app"
-          container=$(xcrun simctl get_app_container "$device" org.rootenterprise.yhwhmobilemix data)
-          python3 test/ios/seed-video.py "$container"
-          xcodebuild -quiet "${args[@]}" -resultBundlePath build/WorkshopTests test-without-building
+          if ! xcodebuild -quiet "${args[@]}" -resultBundlePath build/WorkshopTests test-without-building; then
+            xcrun xcresulttool get test-results summary --path build/WorkshopTests.xcresult
+            exit 1
+          fi
       - name: Build the device archive
         if: matrix.target == 'device'
         run: |
