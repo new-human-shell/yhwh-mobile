@@ -1,4 +1,4 @@
-# YHWH Mobile
+# YHWH Mobile Mix
 
 **Connect agent** on the Android welcome screen opens the optional workshop. Try the offline Day clock example, or tap **Continue with ChatGPT** and ask for a dark green theme with large buttons. After applying a change, return to YHWH. Removing the snippet restores the previous appearance. Press Back from Browse to revisit the welcome screen. Samuel Mode hides this button.
 
@@ -29,6 +29,8 @@ Tap a text file to edit it in **Source mode**. YHWH reads the contents, so exten
 In the gallery, pinch to zoom or double-tap to zoom in and back out. Drag to pan when zoomed. At normal size, swipe between photos, or use the filmstrip at any size.
 
 On Android, **Rotate clockwise** previews a quarter turn. Leaving the image, closing the viewer or opening photo actions saves the rotation to the original local file. Four turns cancel. JPEG uses EXIF orientation without recompression. PNG and still WebP (Android 11+) are re-encoded at full size and may lose metadata. The app skips unsupported formats and refuses to overwrite animated images, 16-bit PNGs, links and files changed since opening.
+
+Tap a video to play it with sound alongside music or a podcast from another app. Tap **System viewer** under the video to open the same file in your Android viewer or iOS Quick Look. To remember that choice for future videos, tap **Settings → Default video player**. Tap the setting again to switch back. Local videos and cloud previews use the same preference.
 
 Other files open through Android's app association or the iOS **Open In** menu, with Quick Look when iOS has no associated app. Use **Open in** in the file menu to choose an app, or **View in gallery** to browse nearby images.
 

@@ -1,25 +1,25 @@
 {
   "expo": {
-    "name": "YHWH",
-    "slug": "yhwh-mobile",
+    "name": "YHWH Mobile Mix",
+    "slug": "yhwh-mobile-mix",
     "owner": "notarealdeveloper",
-    "version": "1.10.5",
-    "scheme": "yhwh-mobile",
+    "version": "1.0.0",
+    "scheme": "yhwh-mobile-mix",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
-      "bundleIdentifier": "org.rootenterprise.yhwhmobile",
+      "bundleIdentifier": "org.rootenterprise.yhwhmobilemix",
       "supportsTablet": true,
-      "buildNumber": "9"
+      "buildNumber": "1"
     },
     "android": {
-      "package": "org.rootenterprise.yhwhmobile",
+      "package": "org.rootenterprise.yhwhmobilemix",
       "predictiveBackGestureEnabled": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1b1b20"
       },
-      "versionCode": 24,
+      "versionCode": 1,
       "permissions": [
         "android.permission.MANAGE_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
@@ -53,11 +53,6 @@
       ],
       "expo-asset",
       "./modules/yhwh-storage-access/with-shared-storage.js"
-    ],
-    "extra": {
-      "eas": {
-        "projectId": "4cccbf73-48e7-430c-a0f7-f43fed1b6720"
-      }
-    }
+    ]
   }
 }

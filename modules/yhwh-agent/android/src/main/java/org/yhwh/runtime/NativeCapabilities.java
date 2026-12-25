@@ -210,7 +210,7 @@ public final class NativeCapabilities implements AutoCloseable {
         owner.runOnUiThread(()->{
             if(!localPage())return;
             Intent updates=new Intent().setComponent(new ComponentName(
-                    "org.rootenterprise.yhwhmobile","org.yhwh.updates.SuiteUpdatesActivity"));
+                    owner.getPackageName(),"org.yhwh.updates.SuiteUpdatesActivity"));
             try {
                 owner.startActivity(updates);
             } catch(ActivityNotFoundException | SecurityException missingInstaller) {

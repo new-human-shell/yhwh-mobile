@@ -15,7 +15,7 @@ public final class YhwhAgentModule: Module {
                 guard let url=(built.url(forResource:"YhwhAgentAssets",withExtension:"bundle") ?? Bundle.main.url(forResource:"YhwhAgentAssets",withExtension:"bundle")),
                       let bundle=Bundle(url:url), let page=(bundle.url(forResource:"index",withExtension:"html",subdirectory:"agent") ?? bundle.url(forResource:"index",withExtension:"html")),
                       let presenter=self.appContext?.utilities?.currentViewController() else { throw URLError(.resourceUnavailable) }
-                let screen=WorkshopController(name:"YHWH Mobile",folder:page.deletingLastPathComponent()) { [weak self] in
+                let screen=WorkshopController(name:"YHWH Mobile Mix",folder:page.deletingLastPathComponent()) { [weak self] in
                     self?.sendEvent("onAgentDismiss",[:])
                 }
                 presenter.present(screen,animated:true)

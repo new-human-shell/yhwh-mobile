@@ -17,9 +17,9 @@ import android.window.OnBackInvokedDispatcher;
 /** A local tool editor. Only packaged scripts can invoke these bridges.
  * SettingsAdapter implements a small allowlist specific to the containing app. */
 public final class AgentActivity extends Activity {
-    static final String APP_NAME = "YHWH Mobile";
+    static final String APP_NAME = "YHWH Mobile Mix";
     static final String APP_VERSION = "1.10.5";
-    static final String RETURN_SCHEME = "yhwh-mobile-agent";
+    static final String RETURN_SCHEME = "yhwh-mobile-mix-agent";
     private WebView web;
     private org.yhwh.runtime.NativeCapabilities capabilities;
     private FolderStream folders;

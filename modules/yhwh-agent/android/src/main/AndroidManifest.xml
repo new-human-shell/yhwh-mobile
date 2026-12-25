@@ -68,7 +68,7 @@
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="yhwh-updates" android:host="suite" android:path="/"/>
+                <data android:scheme="yhwh-mix-updates" android:host="suite" android:path="/"/>
             </intent-filter>
         </activity>
         <activity android:name="org.yhwh.updates.SuiteConfirmationActivity" android:exported="false"
@@ -91,7 +91,7 @@
     <action android:name="android.intent.action.VIEW"/>
     <category android:name="android.intent.category.DEFAULT"/>
     <category android:name="android.intent.category.BROWSABLE"/>
-    <data android:scheme="yhwh-mobile-agent" android:host="return" android:path="/"/>
+    <data android:scheme="yhwh-mobile-mix-agent" android:host="return" android:path="/"/>
    </intent-filter>
   </activity>
   <service android:name="app.optagent.PlanLoginService" android:exported="false"

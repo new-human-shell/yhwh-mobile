@@ -41,6 +41,12 @@ public final class YhwhStorageAccessModule: Module {
       try rotatePhoto(file, turns: turns, size: size, modified: modified)
     }.runOnQueue(folderQueue)
 
+    AsyncFunction("prepareMixedVideoAudio") {
+      // AVPlayer may activate the session at play(). Set the mixing policy first.
+      let session = AVAudioSession.sharedInstance()
+      try session.setCategory(.playback, mode: .moviePlayback, options: [.mixWithOthers])
+    }
+
     AsyncFunction("videoThumbnail") { (file: URL) async -> String? in
       guard file.isFileURL else { return nil }
       let generator = AVAssetImageGenerator(asset: AVURLAsset(url: file))
