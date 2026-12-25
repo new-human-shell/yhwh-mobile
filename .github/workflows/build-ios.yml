@@ -15,7 +15,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: yhwh-mobile-ios
+  group: yhwh-mobile-ios-${{ github.sha }}
   cancel-in-progress: true
 jobs:
   build:
@@ -97,5 +97,9 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)" != "$GITHUB_SHA" ]]; then
+            echo "A newer source revision will publish its build."
+            exit 0
+          fi
           gh release view ios-build --repo "$GITHUB_REPOSITORY" >/dev/null || gh release create ios-build --repo "$GITHUB_REPOSITORY" --target master --title "iOS device build" --notes "Unsigned YHWH Mobile build for personal or family signing."
           gh release upload ios-build yhwh-mobile-unsigned.ipa --repo "$GITHUB_REPOSITORY" --clobber

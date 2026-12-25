@@ -9,6 +9,7 @@ target = project.new_target(:ui_test_bundle, 'WorkshopUITests', :ios, '16.4')
 target.add_dependency(app)
 target.build_configurations.each do |config|
   config.build_settings.merge!(
+    'PRODUCT_NAME' => target.name,
     'PRODUCT_BUNDLE_IDENTIFIER' => 'org.rootenterprise.yhwhmobile.uitests',
     'GENERATE_INFOPLIST_FILE' => 'YES',
     'SWIFT_VERSION' => '5.0',
