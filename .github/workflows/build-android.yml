@@ -1,8 +1,16 @@
-name: Build YHWH Mobile 1.10.5 for phones and x86_64 Android
+name: Build YHWH Mobile Mix for Android
 
 on:
   push:
-    branches: [build/android-1.10.5]
+    branches: [mobile-mix]
+    paths:
+      - App.tsx
+      - app.json
+      - src/**
+      - assets/**
+      - package*.json
+      - modules/**
+      - test/**
   workflow_dispatch:
 
 permissions:
@@ -39,15 +47,42 @@ jobs:
             -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -Pexpo.useLegacyPackaging=true
       - name: Verify the signed APK
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk yhwh-mobile.apk
+          cp android/app/build/outputs/apk/release/app-release.apk yhwh-mobile-mix.apk
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
-          "$tools/apksigner" verify --verbose --print-certs yhwh-mobile.apk
-          "$tools/aapt" dump badging yhwh-mobile.apk | grep -E "^(package|native-code):"
-          bash test/android-release.sh yhwh-mobile.apk "$tools/dexdump"
-          sha256sum yhwh-mobile.apk
+          "$tools/apksigner" verify --verbose --print-certs yhwh-mobile-mix.apk
+          "$tools/aapt" dump badging yhwh-mobile-mix.apk | grep -E "^(package|native-code):"
+          "$tools/aapt" dump badging yhwh-mobile-mix.apk > "$RUNNER_TEMP/badging"
+          grep -F "package: name='org.rootenterprise.yhwhmobilemix'" "$RUNNER_TEMP/badging"
+          grep -Fx "application-label:'YHWH Mobile Mix'" "$RUNNER_TEMP/badging"
+          bash test/android-release.sh yhwh-mobile-mix.apk "$tools/dexdump"
+          sha256sum yhwh-mobile-mix.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: yhwh-mobile
-          path: yhwh-mobile.apk
+          name: yhwh-mobile-mix
+          path: yhwh-mobile-mix.apk
           compression-level: 0
           retention-days: 7
+
+  publish:
+    needs: apk
+    if: github.ref == 'refs/heads/mobile-mix'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: yhwh-mobile-mix
+      - name: Stage this tested build for the CEO release signer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="mobile-mix-android-$GITHUB_SHA"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern yhwh-mobile-mix.apk --dir previous
+            cmp yhwh-mobile-mix.apk previous/yhwh-mobile-mix.apk
+          else
+            gh release create "$tag" yhwh-mobile-mix.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "YHWH Mobile Mix · Android build" --notes "Build for the ld0.org release signer. Install the signed fork from the CEO Android page."
+          fi
