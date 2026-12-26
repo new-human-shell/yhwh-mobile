@@ -144,10 +144,12 @@ def check_seek_gestures(sequence):
     before, first_time, width, height = expect(movie_frame, "Playback clock not visible")
     for fraction, count in sequence:
         tap_movie(width * fraction, height // 2, count)
+        taps_ended = time.monotonic()
         time.sleep(1)
         after, last_time, _, _ = expect(movie_frame, "Clock missing after seek")
         jump = (count - 1) * (10 if fraction > 0.5 else -10)
-        expected = max(0, before + jump) + (last_time - first_time)
+        # Repeated rewinds reset the clock to zero on the final tap.
+        expected = max(0, before + jump + taps_ended - first_time) + (last_time - taps_ended)
         assert abs(after - expected) <= 3, f"Expected frame {expected:.1f}s after {jump:+d}s, got {after}s"
         print(f"{count} taps at {fraction:.0%}: rendered frame {before}s to {after}s", flush=True)
         before, first_time = after, last_time
