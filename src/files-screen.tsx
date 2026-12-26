@@ -4,7 +4,7 @@ import {
   Archive, ArrowDown, ArrowUp, ArrowUpDown, BookOpen, Bookmark, CheckSquare, ChevronLeft, ChevronRight, ChevronUp,
   Cloud as CloudIcon, Code2, Copy, EllipsisVertical, ExternalLink, Eye, EyeOff, FilePenLine, Folder, FolderInput, FolderOpen,
   FolderPlus, Grid2X2, HardDrive, House, Image as Picture, List, PanelLeftClose, PanelLeftOpen, Pencil, Pin, PanelBottom, Shield,
-  Info, RefreshCw, Scissors, Search, Settings, Share2, Square, Trash2, TriangleAlert, Type, X,
+  Info, RefreshCw, Scissors, Search, Settings, Share2, Video, Square, Trash2, TriangleAlert, Type, X,
 } from 'lucide-react-native';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import {
@@ -32,10 +32,11 @@ import { searchEntries } from './file-search';
 import { FileDrawer } from './file-drawer';
 import { FileProperties } from './file-properties';
 import { Gallery, type GalleryHandle } from './gallery';
+import { VideoViewer } from './video-viewer';
 import { PathBreadcrumbs } from './path-breadcrumbs';
 import {
   appRoot, copyEntry, countFolderItems, createFolder, deleteEntry, deviceHome, entryRoot, isAppEntry, isSandboxLocation, isSessionFolder,
-  isImage, isMarkdown, isRootEntry, isWithin, listEntries, loadState, moveEntry, openDefaultApp, openDevicePath, openEntryIn,
+  isImage, isMarkdown, isRootEntry, isVideo, isWithin, listEntries, loadState, moveEntry, openDefaultApp, openDevicePath, openEntryIn, openSystemVideo,
   pickGrantedFolder, readForOpen, remapEntry, renameEntry, requestDeviceHome, resolveEntry, resolveFolderPath, saveState,
   setRootAccess, sortEntries, supportsDevicePaths, supportsRootAccess, uriForSharing, writeText,
   type Entry, type Sort,
@@ -54,6 +55,7 @@ type Preferences = {
   thumbnails: boolean; folderThumbnails: boolean; wrapNames: boolean;
   inscriptions: boolean; fontSize: number; samuel: boolean;
   bottomBar?: Shortcut[];
+  systemVideoViewer?: boolean;
   offeredPermissions?: boolean;
   textMode?: 'read' | 'source';
   markdownMode?: Document['mode'];
@@ -177,6 +179,8 @@ export function FilesScreen() {
   const [moreOpen, setMoreOpen] = useState(false);
   const viewer = useRef<GalleryHandle>(null);
   const [gallery, setGallery] = useState<GalleryState>();
+  const [video, setVideo] = useState<Entry>();
+  const showingMedia = !!gallery || !!video;
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState('');
   const [regex, setRegex] = useState(false);
@@ -633,6 +637,7 @@ export function FilesScreen() {
         if (!rootEnabled) return;
         setDocuments(current => Object.fromEntries(Object.entries(current).filter(([, doc]) => !doc || !isRootEntry(doc.entry))));
         setGallery(current => current?.images.some(isRootEntry) ? undefined : current);
+        setVideo(current => current && isRootEntry(current) ? undefined : current);
         setClipboard(current => {
           const entries = current?.entries.filter(entry => !isRootEntry(entry));
           return current && entries?.length ? { ...current, entries } : undefined;
@@ -761,11 +766,21 @@ export function FilesScreen() {
     jobs.saved(entry);
   }
 
+  function showVideo(entry: Entry) {
+    setDrawer(false);
+    leaveSearch();
+    setVideo(entry);
+  }
+
   async function openResolvedEntry(entry: Entry) {
     if (entry.folder) {
       goTo(entry);
     } else if (isImage(entry)) {
       await showGallery(entry);
+    } else if (isVideo(entry)) {
+      if (prefs.systemVideoViewer) await openSystemVideo(entry);
+      else showVideo(entry);
+      rememberOpened(entry);
     } else if (tabDocument?.entry.id === entry.id) {
       if (section === 'Browse') setAtWelcome(false);
       updateDocument({ parked: false });
@@ -806,6 +821,7 @@ export function FilesScreen() {
   function goBack() {
     if (menu) { setMenu(undefined); return true; }
     if (moreOpen) { setMoreOpen(false); return true; }
+    if (video) { setVideo(undefined); return true; }
     if (gallery) { viewer.current?.close(); return true; }
     if (selection.length) { clearSelection(); return true; }
     if (drawer) { closeDrawer(); return true; }
@@ -1199,6 +1215,14 @@ export function FilesScreen() {
           }));
         }} />
         <RowAction icon={ExternalLink} label="Open in" onPress={() => openIn(item)} />
+        {!photoOnly && isVideo(item) && <RowAction icon={Video} label="Play in built-in player" onPress={() => {
+          setMoreOpen(false);
+          closeMenuThen(() => void run(async () => {
+            const entry = await resolveEntry(item);
+            showVideo(entry);
+            rememberOpened(entry);
+          }));
+        }} />}
         {!photoOnly && isImage(item) && <RowAction icon={Picture} label="View in gallery" onPress={() => {
           setMoreOpen(false);
           closeMenuThen(() => void run(async () => {
@@ -1260,7 +1284,7 @@ export function FilesScreen() {
   const nameless = !!document && /^Nameless(?: \d+)?(?:\.md)?$/i.test(document.entry.name);
   const canOpenEntry = selection.length ? selection.length === 1 : contents.length > 0;
   const shortcuts: Partial<Record<DirectoryCommand, (event: DirectoryShortcutEvent) => void>> =
-    browsing && !searching && !editName && !menu && !moreOpen && !gallery && !drawer && !busy ? {
+    browsing && !searching && !editName && !menu && !moreOpen && !showingMedia && !drawer && !busy ? {
       back: trail.back.length ? () => stepDirectory('back') : undefined,
       forward: trail.forward.length ? () => stepDirectory('forward') : undefined,
       parent: folder?.parent ? openParent : undefined,
@@ -1348,9 +1372,9 @@ export function FilesScreen() {
     <KeyboardAvoidingView style={[screen.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={screen.frame}>
-        <Animated.View style={[screen.main, contentStyle]} accessibilityElementsHidden={drawer || !!gallery || moreOpen}
-          pointerEvents={gallery ? 'none' : 'auto'}
-          importantForAccessibility={drawer || gallery || moreOpen ? 'no-hide-descendants' : 'auto'}>
+        <Animated.View style={[screen.main, contentStyle]} accessibilityElementsHidden={drawer || showingMedia || moreOpen}
+          pointerEvents={showingMedia ? 'none' : 'auto'}
+          importantForAccessibility={drawer || showingMedia || moreOpen ? 'no-hide-descendants' : 'auto'}>
           {selection.length > 0 ? (
             <View style={screen.header}>
               <IconButton icon={X} label="Clear selection" onPress={clearSelection} />
@@ -1526,6 +1550,13 @@ export function FilesScreen() {
         {moreOpen && selection.length > 0 && (
           <SelectionOverflow onClose={() => setMoreOpen(false)}>{fileActions(selection)}</SelectionOverflow>
         )}
+        {video && <View style={StyleSheet.absoluteFill}>
+          <VideoViewer key={video.id} entry={video} onClose={() => setVideo(undefined)}
+            onSystemViewer={() => {
+              setVideo(undefined);
+              void run(() => openSystemVideo(video));
+            }} />
+        </View>}
         {gallery && (
           <View style={StyleSheet.absoluteFill}>
             <Gallery ref={viewer} onSaved={imageSaved} images={gallery.images} initialId={gallery.initialId} wrapNames={prefs.wrapNames}
@@ -1609,7 +1640,9 @@ export function FilesScreen() {
             const picked = await pickGrantedFolder();
             setMenu({ type: 'clouds', selected, picked: picked ?? undefined });
           }))}
-          external={(entry, mime) => closeMenuThen(() => void run(() => openDefaultApp(entry, mime)))}
+          systemVideoViewer={!!prefs.systemVideoViewer}
+          external={(entry, mime) => closeMenuThen(() => void run(() =>
+            isVideo(entry) ? openSystemVideo(entry) : openDefaultApp(entry, mime)))}
           current={!atWelcome && folder && !folder.symlink && !isRootEntry(folder) && !isSessionFolder(folder)
             && folder.id !== device?.id && folder.uri !== 'file:///' ? folder : undefined}
           update={clouds => setSaved(state => ({...state, clouds}))}
@@ -1620,6 +1653,8 @@ export function FilesScreen() {
         {menu?.type === 'settings' && <View style={styles.group}>
           {!prefs.samuel && Platform.OS === 'android' && <RowAction icon={Shield} label="Permissions"
             detail="YHWH and VLC" onPress={() => setMenu({ type: 'permissions' })} />}
+          <RowAction icon={Video} label="Default video player" detail={prefs.systemVideoViewer ? 'System viewer' : 'Built-in · mixes with background audio'}
+            onPress={() => setPreference({ systemVideoViewer: !prefs.systemVideoViewer })} />
           <RowAction icon={PanelBottom} label="Bottom bar" onPress={() => setMenu({ type: 'bottom-bar' })} />
           {cloudAction}
           <RowAction icon={needsPrefixRepair ? TriangleAlert : Info} danger={needsPrefixRepair} label="Hey You! Click Me."

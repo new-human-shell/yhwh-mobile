@@ -1,8 +1,19 @@
-name: Build YHWH Mobile 1.10.5 for phones and x86_64 Android
+name: Build YHWH Mobile for Android
 
 on:
   push:
-    branches: [build/android-1.10.5]
+    branches: [master]
+    paths:
+      - App.tsx
+      - app.json
+      - src/**
+      - assets/**
+      - package*.json
+      - modules/**
+      - test/**
+      - '!test/ios/**'
+      - '!modules/**/ios/**'
+      - .github/workflows/build-android.yml
   workflow_dispatch:
 
 permissions:
@@ -43,6 +54,9 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$tools/apksigner" verify --verbose --print-certs yhwh-mobile.apk
           "$tools/aapt" dump badging yhwh-mobile.apk | grep -E "^(package|native-code):"
+          "$tools/aapt" dump badging yhwh-mobile.apk > "$RUNNER_TEMP/badging"
+          grep -F "package: name='org.rootenterprise.yhwhmobile'" "$RUNNER_TEMP/badging"
+          grep -Fx "application-label:'YHWH Mobile'" "$RUNNER_TEMP/badging"
           bash test/android-release.sh yhwh-mobile.apk "$tools/dexdump"
           sha256sum yhwh-mobile.apk
       - uses: actions/upload-artifact@v4
@@ -51,3 +65,72 @@ jobs:
           path: yhwh-mobile.apk
           compression-level: 0
           retention-days: 7
+
+  emulator:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: yhwh-mobile
+          path: apk
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the independent audio app and video fixture
+        run: |
+          if ! command -v ffmpeg; then
+            sudo apt-get -qq update
+            sudo apt-get -qq install --no-install-recommends ffmpeg
+          fi
+          bash test/android-mix/build-probe.sh probe.apk
+          ffmpeg -v error -f lavfi -i color=c=blue:s=160x90:r=4 -f lavfi -i sine=frequency=660:sample_rate=44100 \
+            -t 120 -c:v libx264 -pix_fmt yuv420p -c:a aac -movflags +faststart sample.mp4
+      - name: Enable the emulator
+        run: sudo setfacl -m "u:$USER:rw" /dev/kvm || sudo chown "$USER" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 -u test/android-mix/check.py apk/yhwh-mobile.apk probe.apk sample.mp4
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mixed-playback-diagnostics
+          path: |
+            mix-audio.txt
+            mix-logcat.txt
+            mix-ui.xml
+          if-no-files-found: ignore
+
+  publish:
+    needs: emulator
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: yhwh-mobile
+      - name: Stage this tested build for the CEO release signer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="mobile-android-$GITHUB_SHA"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern yhwh-mobile.apk --dir previous
+            cmp yhwh-mobile.apk previous/yhwh-mobile.apk
+          else
+            gh release create "$tag" yhwh-mobile.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+              --title "YHWH Mobile · Android build" --notes "Build for the ld0.org release signer. Install the signed app from the CEO Android page."
+          fi

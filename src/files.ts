@@ -765,6 +765,19 @@ export async function openDefaultApp(entry: Entry, detectedMime?: string): Promi
   await target.preview({ title: entry.name, mimeType });
 }
 
+export async function openSystemVideo(entry: Entry): Promise<void> {
+  if (Platform.OS !== 'ios') return openDefaultApp(entry);
+  requireReadableFile(entry);
+  const target = file(entry);
+  const mimeType = openingMime(entry);
+  if (await target.canPreview({ mimeType })) {
+    await target.preview({ title: entry.name, mimeType });
+    return;
+  }
+  // For codecs Quick Look cannot handle, offer the installed players.
+  await openEntryIn(entry);
+}
+
 export async function openEntryIn(entry: Entry): Promise<void> {
   requireReadableFile(entry);
   const mime = openingMime(entry);

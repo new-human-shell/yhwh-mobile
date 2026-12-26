@@ -14,7 +14,9 @@ Default plain text to Source and compare its saved bytes before writing a
 draft in its original encoding. Open image files in the swipeable gallery by
 default from every file-open route. Include all images in the file's parent directory, respect the current
 sort and hidden-file setting, and keep the tappable thumbnail strip visible.
-Keep explicit Open in available for images. Send other non-text files to
+Keep explicit Open in available for images. Open videos in the mixed-audio player
+by default. Honor the saved system-viewer preference for both local and cloud video.
+Send other non-text files to
 Android's associated app or iOS Open In, with Quick Look as the iOS fallback.
 
 Keep note-relative images working independently of the configured search

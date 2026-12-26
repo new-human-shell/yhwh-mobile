@@ -38,6 +38,7 @@ type StorageAccessModule = {
   copyPathContents?(sourceUri: string, targetUri: string): Promise<void>;
   copyPathLink?(sourceUri: string, parentUri: string, name: string): Promise<ListedEntry>;
   pdfPage?(fileUri: string, page: number): Promise<{ uri: string; pages: number }>;
+  prepareMixedVideoAudio?(): Promise<void>;
   videoThumbnail?(fileUri: string): Promise<string | null>;
   sharedContentUri?(fileUri: string): Promise<string | null>;
   openFile?(contentUri: string, mimeType: string, chooser: boolean, name: string): Promise<'offer-vlc' | 'opened' | 'no-handler' | 'cannot-grant'>;

@@ -1,6 +1,6 @@
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { VideoViewer } from './video-viewer';
 import {
   ArrowLeft, ChevronLeft, ChevronRight, Cloud as CloudIcon, ExternalLink, FileText, Folder, FolderOpen, FolderSync, Globe,
   Plus, RefreshCw, Unlink, X,
@@ -150,12 +150,6 @@ function PdfReader({ file }: { file: Entry }) {
   </>;
 }
 
-function Movie({ uri }: { uri: string }) {
-  const player = useVideoPlayer(uri);
-  return <VideoView player={player} nativeControls fullscreenOptions={{ enable: true }}
-    contentFit="contain" style={{ width: '100%', height: 280, backgroundColor: colors.background }} />;
-}
-
 // Follow the actual folder grant. A remote name is never a device path or a shell expression.
 async function localCopy(folder: Entry, path: string) {
   let entry = await resolveEntry(folder);
@@ -168,10 +162,10 @@ async function localCopy(folder: Entry, path: string) {
   return entry;
 }
 
-export function Clouds({ clouds, current, selected, picked, choose, update, open, external, jobs }: {
+export function Clouds({ clouds, current, selected, picked, choose, update, open, external, systemVideoViewer, jobs }: {
   clouds: Cloud[], current?: Entry, selected?: Cloud, picked?: Entry, choose: (cloud: Cloud) => void,
   update: (value: Cloud[]) => void, open: (entry: Entry) => void, external: (entry: Entry, mime?: string) => void,
-  jobs: ReturnType<typeof useClouds>,
+  jobs: ReturnType<typeof useClouds>, systemVideoViewer: boolean,
 }) {
   const [active, setActive] = useState(selected);
   const [editing, setEditing] = useState(!clouds.length);
@@ -240,6 +234,14 @@ export function Clouds({ clouds, current, selected, picked, choose, update, open
     perform(async signal => {
       const file = await download(cloud, target, signal);
       try {
+        if (signal.aborted) { file.dispose(); return; }
+        if (isVideo(file)) {
+          if (systemVideoViewer) {
+            shared.current = file;
+            external(file);
+          } else setPreview({ file, path: target });
+          return;
+        }
         const content = await readForOpen(file);
         if (signal.aborted) { file.dispose(); return; }
         setPreview({ file, path: target, ...('text' in content ? { text: content.text.content } : content) });
@@ -314,15 +316,16 @@ export function Clouds({ clouds, current, selected, picked, choose, update, open
           : preview.mime === 'application/pdf' ? <PdfReader file={preview.file} />
           : !preview.mime && isImage(preview.file) ? <Image source={preview.file.uri} accessible accessibilityLabel={preview.file.name}
             style={{ width: '100%', height: 340 }} contentFit="contain" cachePolicy="none" />
-          : !preview.mime && isVideo(preview.file) ? <Movie uri={preview.file.uri} /> : null}
+          : isVideo(preview.file) ? <VideoViewer entry={preview.file} key={preview.file.id}
+            onSystemViewer={() => { shared.current = preview.file; external(preview.file); }} /> : null}
         <View style={styles.group}>
           {active.folder && <RowAction icon={FolderOpen} label="Open local copy" detail="Use the file in your synced folder"
             onPress={() => perform(async signal => {
               const entry = await localCopy(active.folder!, preview.path);
               if (!signal.aborted) open(entry);
             })} />}
-          <RowAction icon={ExternalLink} label="Open in system app" detail={preview.file.name}
-            onPress={() => { shared.current = preview.file; external(preview.file, preview.mime); }} />
+          {!isVideo(preview.file) && <RowAction icon={ExternalLink} label="Open in system app" detail={preview.file.name}
+            onPress={() => { shared.current = preview.file; external(preview.file, preview.mime); }} />}
         </View>
       </> : <>
         <View style={styles.group}>

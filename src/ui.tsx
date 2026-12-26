@@ -51,10 +51,11 @@ export function IconButton({ icon: Icon, label, onPress, disabled, active, style
   );
 }
 
-export function RowAction({ icon: Icon, label, detail, onPress, danger }: {
+export function RowAction({ icon: Icon, label, detail, onPress, danger, accessibilityLabel }: {
   icon: LucideIcon;
   label: string;
   detail?: string;
+  accessibilityLabel?: string;
   onPress: () => void;
   danger?: boolean;
 }) {
@@ -64,7 +65,7 @@ export function RowAction({ icon: Icon, label, detail, onPress, danger }: {
   const caption=row.match ? row.subtitle ?? detail : detail;
   const name=row.match ? row.title ?? label : label;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
       style={({ pressed }) => [styles.action, {minHeight:agent.buttonSize ?? 53}, frame(row), pressed && styles.highlight]}>
       <Icon size={agent.iconSize ?? 20} color={danger ? tint : agent.accent ?? colors.lavender} strokeWidth={1.65} />
       <View style={{ flex: 1 }}>
