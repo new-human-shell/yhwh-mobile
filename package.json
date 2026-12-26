@@ -1,6 +1,6 @@
 {
   "name": "yhwh-mobile",
-  "version": "1.10.6",
+  "version": "1.10.7",
   "main": "index.ts",
   "dependencies": {
     "@expo/ui": "~58.1.1",
@@ -40,7 +40,13 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postinstall": "node modules/video-seek/install.mjs"
   },
-  "private": true
+  "private": true,
+  "expo": {
+    "autolinking": {
+      "buildFromSource": ["expo-video"]
+    }
+  }
 }

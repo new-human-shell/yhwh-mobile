@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class WorkshopUITests: XCTestCase {
     func testOpenWorkshopFromWelcome() {
@@ -23,6 +24,67 @@ final class WorkshopUITests: XCTestCase {
 }
 
 final class MixedVideoUITests: XCTestCase {
+    /// The fixture has eight equal-width color stripes encoding the current
+    /// second. Read the displayed frames directly, independent of AVKit chrome.
+    private func movieSecond(_ shot: XCUIScreenshot) -> Int? {
+        guard let image = shot.image.cgImage else { return nil }
+        var pixels = [UInt8](repeating: 0, count: 8 * 60 * 4)
+        let sampled = pixels.withUnsafeMutableBytes { memory -> Bool in
+            let bitmapInfo = CGImageAlphaInfo.noneSkipLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+            guard let ctx = CGContext(data: memory.baseAddress, width: 8, height: 60,
+                                      bitsPerComponent: 8, bytesPerRow: 32, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: bitmapInfo) else { return false }
+            ctx.interpolationQuality = .none
+            ctx.draw(image, in: CGRect(x: 0, y: 0, width: 8, height: 60))
+            return true
+        }
+        guard sampled else { return nil }
+        var counts: [Int: Int] = [:]
+        for row in 15..<45 {
+            let start = row * 32
+            guard Int(pixels[start+1]) > max(Int(pixels[start]), Int(pixels[start+2])) + 40 else { continue }
+            var value = 0
+            var valid = true
+            for bit in 0..<7 {
+                let i = start + (bit+1) * 4
+                let r = Int(pixels[i]), g = Int(pixels[i+1]), b = Int(pixels[i+2])
+                if max(r, b) <= g + 40 || abs(r - b) <= 40 { valid = false; break }
+                if r > b { value |= 1 << bit }
+            }
+            if valid { counts[value, default: 0] += 1 }
+        }
+        return counts.max(by: { $0.value < $1.value })?.key
+    }
+
+    private func clock(_ view: XCUIElement) throws -> (Int, TimeInterval) {
+        let deadline = ProcessInfo.processInfo.systemUptime + 10
+        var shot: XCUIScreenshot
+        repeat {
+            let start = ProcessInfo.processInfo.systemUptime
+            shot = view.screenshot()
+            if let seconds = movieSecond(shot) {
+                return (seconds, (start + ProcessInfo.processInfo.systemUptime) / 2)
+            }
+            Thread.sleep(forTimeInterval: 0.2)
+        } while ProcessInfo.processInfo.systemUptime < deadline
+        add(XCTAttachment(screenshot: shot))
+        throw NSError(domain: "Video seek test", code: 1,
+                      userInfo: [NSLocalizedDescriptionKey: "No playback clock in the rendered movie"])
+    }
+
+    private func checkSeekGestures(_ view: XCUIElement) throws {
+        var (before, firstTime) = try clock(view)
+        for (fraction, jump) in [(CGFloat(0.77), 10.0), (CGFloat(0.23), -10.0)] {
+            view.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5)).doubleTap()
+            Thread.sleep(forTimeInterval: 1)
+            let (after, lastTime) = try clock(view)
+            let delta = Double(after - before) - (lastTime - firstTime)
+            XCTAssertEqual(delta, jump, accuracy: 3,
+                           "Seek moved the rendered movie from \(before)s to \(after)s")
+            (before, firstTime) = (after, lastTime)
+        }
+    }
+
     func testUnmutedVideoMixesWithBackgroundAppAndHandsOff() throws {
         continueAfterFailure = false
         let probe = XCUIApplication(bundleIdentifier: "org.rootenterprise.yhwhmobile.testtone")
@@ -47,9 +109,7 @@ final class MixedVideoUITests: XCTestCase {
         movie.tap()
         let playing = app.descendants(matching: .any)["video-playing"].firstMatch
         XCTAssertTrue(playing.waitForExistence(timeout: 12), app.debugDescription)
-        // Keep the other app in the background long enough for an interruption
-        // notification and for its audio timeline to visibly advance.
-        Thread.sleep(forTimeInterval: 1.5)
+        try checkSeekGestures(playing)
         probe.activate()
         XCTAssertTrue(status.waitForExistence(timeout: 10), probe.debugDescription)
         let after = status.label.components(separatedBy: "|")

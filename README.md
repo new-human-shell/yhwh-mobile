@@ -30,7 +30,7 @@ In the gallery, pinch to zoom or double-tap to zoom in and back out. Drag to pan
 
 On Android, **Rotate clockwise** previews a quarter turn. Leaving the image, closing the viewer or opening photo actions saves the rotation to the original local file. Four turns cancel. JPEG uses EXIF orientation without recompression. PNG and still WebP (Android 11+) are re-encoded at full size and may lose metadata. The app skips unsupported formats and refuses to overwrite animated images, 16-bit PNGs, links and files changed since opening.
 
-Tap a video to play it with sound alongside music or a podcast from another app. Tap **System viewer** under the video to open the same file in your Android viewer or iOS Quick Look. To remember that choice for future videos, tap **Settings → Default video player**. Tap the setting again to switch back. Local videos and cloud previews use the same preference.
+Tap a video to play it with sound alongside music or a podcast from another app. Double-tap the left side of the picture to go back 10 seconds, or the right side to go forward 10 seconds. Each additional quick tap on the same side skips another 10 seconds. Tap **System viewer** under the video to open the same file in your Android viewer or iOS Quick Look. To remember that choice for future videos, tap **Settings → Default video player**. Tap the setting again to switch back. Local videos and cloud previews use the same preference.
 
 Other files open through Android's app association or the iOS **Open In** menu, with Quick Look when iOS has no associated app. Use **Open in** in the file menu to choose an app, or **View in gallery** to browse nearby images.
 

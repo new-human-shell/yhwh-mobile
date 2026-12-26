@@ -1,9 +1,11 @@
 """Exercise both players on a disposable Android 15 emulator."""
 import re
 import subprocess
+import struct
 import sys
 import time
 import xml.etree.ElementTree as ET
+from collections import Counter
 from pathlib import Path
 
 
@@ -99,6 +101,63 @@ def verify_background(audio):
     assert len(set(samples[-5:])) > 1, "Background playhead stopped"
 
 
+def movie_frame():
+    start = time.monotonic()
+    raw = subprocess.check_output(["adb", "exec-out", "screencap"], timeout=20)
+    instant = (start + time.monotonic()) / 2
+    width, height, fmt = struct.unpack_from("<III", raw)
+    header = len(raw) - width * height * 4
+    assert fmt in (1, 2) and header in (12, 16), (width, height, fmt, header)
+    # Inline portrait and fullscreen both preserve the fixture's 128:80 aspect.
+    # Sample several lines to ignore native controls and transient feedback.
+    film_width = min(width, height * 128 // 80)
+    film_left = (width - film_width) // 2
+    frames = []
+    for y in range(height // 4, height * 3 // 4, max(1, height // 60)):
+        colors = []
+        for column in range(8):
+            x = film_left + (column * 2 + 1) * film_width // 16
+            offset = header + 4 * (y * width + x)
+            colors.append(raw[offset:offset + 3])
+        red, green, blue = colors[0]
+        if green <= max(red, blue) + 40:
+            continue
+        if all(max(r, b) > g + 40 and abs(r - b) > 40 for r, g, b in colors[1:]):
+            frames.append(sum((r > b) << bit for bit, (r, g, b) in enumerate(colors[1:])))
+    if frames:
+        return Counter(frames).most_common(1)[0][0], instant, width, height
+
+
+def use_player_control(name):
+    # These are the Media3 controls on both Expo PlayerViews. Only tap the
+    # picture to reveal them when the requested button is currently hidden.
+    def poll():
+        control = next((n for n in screen() if n.get("resource-id", "").endswith(":id/" + name)), None)
+        if control is not None:
+            tap(control)
+            return True
+        _, _, width, height = expect(movie_frame, "Movie not visible")
+        sh("input", "tap", str(width // 2), str(height * 3 // 8))
+        return False
+    expect(poll, "Missing native player control: " + name)
+
+
+def check_seek_gestures(sequence, paused=False):
+    before, first_time, width, height = expect(movie_frame, "Playback clock not visible")
+    # Pause briefly between taps in a single device shell to stay within the
+    # platform's double-tap interval without host process startup overhead.
+    for fraction, count in sequence:
+        touch = f"input tap {round(width * fraction)} {height // 2}"
+        sh("; sleep 0.08; ".join([touch] * count))
+        time.sleep(1)
+        after, last_time, _, _ = expect(movie_frame, "Clock missing after seek")
+        jump = (count - 1) * (10 if fraction > 0.5 else -10)
+        expected = max(0, before + jump) + (0 if paused else last_time - first_time)
+        assert abs(after - expected) <= 3, f"Expected frame {expected:.1f}s after {jump:+d}s, got {after}s"
+        print(f"{count} taps at {fraction:.0%}: rendered frame {before}s to {after}s", flush=True)
+        before, first_time = after, last_time
+
+
 def main():
     adb("install", "-g", sys.argv[1])
     adb("install", sys.argv[2])
@@ -124,6 +183,20 @@ def main():
     verify_background(expect(concurrent, "Concurrent playback stopped"))
     print("Two active media UIDs", app_uid, probe_uid, "with focus remaining in", PROBE, flush=True)
 
+    check_seek_gestures([(0.77, 3), (0.23, 2), (0.23, 8)])
+
+    sh("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
+    use_player_control("exo_fullscreen")
+    expect(lambda: "expo.modules.video.FullscreenPlayerActivity" in sh("dumpsys", "activity", "top"),
+           "The native fullscreen activity did not open")
+    use_player_control("exo_play_pause")
+    expect(lambda: not playing(sh("dumpsys", "audio"), app_uid), "The fullscreen movie did not pause")
+    check_seek_gestures([(0.77, 2), (0.23, 2)], paused=True)
+    assert not playing(sh("dumpsys", "audio"), app_uid), "Seeking resumed a paused movie"
+    use_player_control("exo_play_pause")
+    expect(concurrent, "The fullscreen movie did not resume alongside background audio")
+    sh("input", "keyevent", "KEYCODE_BACK")
+    verify_background(expect(concurrent, "Concurrent playback stopped during seek"))
     find("^Back from video$", click=True)
     expect(lambda: not playing(sh("dumpsys", "audio"), app_uid), "Built-in player did not release playback")
     verify_background(sh("dumpsys", "audio"))
