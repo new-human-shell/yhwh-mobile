@@ -129,17 +129,8 @@ def movie_frame():
 
 
 def use_player_control(name):
-    # These are the Media3 controls on both Expo PlayerViews. Only tap the
-    # picture to reveal them when the requested button is currently hidden.
-    def poll():
-        control = next((n for n in screen() if n.get("resource-id", "").endswith(":id/" + name)), None)
-        if control is not None:
-            tap(control)
-            return True
-        _, _, width, height = expect(movie_frame, "Movie not visible")
-        sh("input", "tap", str(width // 2), str(height * 3 // 8))
-        return False
-    expect(poll, "Missing native player control: " + name)
+    result = sh("am", "instrument", "-w", "-e", "control", name, "org.yhwh.mixcontrols/.Controls")
+    assert "INSTRUMENTATION_CODE: -1" in result, result
 
 
 def check_seek_gestures(sequence, paused=False):
@@ -161,6 +152,7 @@ def check_seek_gestures(sequence, paused=False):
 def main():
     adb("install", "-g", sys.argv[1])
     adb("install", sys.argv[2])
+    adb("install", sys.argv[4])
     sh("appops", "set", APP, "MANAGE_EXTERNAL_STORAGE", "allow")
     adb("push", sys.argv[3], "/sdcard/Download/" + VIDEO)
 
