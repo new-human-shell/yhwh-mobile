@@ -36,6 +36,20 @@ public final class Controls extends Instrumentation {
         while (SystemClock.uptimeMillis() < deadline) {
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             if (root != null) {
+                if ("position".equals(control)) {
+                    AccessibilityNodeInfo position = visible(root, "exo_position");
+                    CharSequence clock = position == null ? null : position.getText();
+                    if (clock == null) {
+                        AccessibilityNodeInfo progress = visible(root, "exo_progress");
+                        if (progress != null) clock = progress.getContentDescription();
+                    }
+                    if (clock != null && clock.toString().matches("(?:[0-9]+:){1,2}[0-5][0-9]")) {
+                        Bundle result = new Bundle();
+                        result.putString("position", clock.toString());
+                        finish(Activity.RESULT_OK, result);
+                        return;
+                    }
+                }
                 AccessibilityNodeInfo button = visible(root, control);
                 if (button == null && "exo_fullscreen".equals(control)) {
                     button = visible(root, "exo_minimal_fullscreen");

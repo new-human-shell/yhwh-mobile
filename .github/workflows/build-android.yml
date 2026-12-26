@@ -102,6 +102,7 @@ jobs:
             mix-audio.txt
             mix-logcat.txt
             mix-ui.xml
+            mix-screen.png
           if-no-files-found: ignore
 
   publish:
