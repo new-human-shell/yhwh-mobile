@@ -1,0 +1,47 @@
+name: Check video gestures on Android
+on:
+  push:
+    branches: [video-seek-device-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: yhwh-mobile
+          run-id: 51894360665
+          github-token: ${{ github.token }}
+          path: apk
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Build the independent audio app
+        run: bash test/android-mix/build-probe.sh probe.apk controls.apk
+      - name: Enable the emulator
+        run: sudo setfacl -m "u:$USER:rw" /dev/kvm || sudo chown "$USER" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 -u test/android-mix/check.py apk/yhwh-mobile.apk probe.apk test/ios/mix-check.mp4 controls.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: mixed-playback-diagnostics
+          path: |
+            mix-audio.txt
+            mix-logcat.txt
+            mix-ui.xml
+            mix-screen.png
+          if-no-files-found: ignore

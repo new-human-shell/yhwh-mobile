@@ -131,22 +131,52 @@ def movie_frame():
 def use_player_control(name):
     result = sh("am", "instrument", "-w", "-e", "control", name, "org.yhwh.mixcontrols/.Controls")
     assert "INSTRUMENTATION_CODE: -1" in result, result
+    return result
 
 
-def check_seek_gestures(sequence, paused=False):
+def tap_movie(x, y, count):
+    # A single device shell keeps taps inside the system double-tap interval.
+    touch = f"input tap {round(x)} {round(y)}"
+    sh("; sleep 0.08; ".join([touch] * count))
+
+
+def check_seek_gestures(sequence):
     before, first_time, width, height = expect(movie_frame, "Playback clock not visible")
-    # Pause briefly between taps in a single device shell to stay within the
-    # platform's double-tap interval without host process startup overhead.
     for fraction, count in sequence:
-        touch = f"input tap {round(width * fraction)} {height // 2}"
-        sh("; sleep 0.08; ".join([touch] * count))
+        tap_movie(width * fraction, height // 2, count)
         time.sleep(1)
         after, last_time, _, _ = expect(movie_frame, "Clock missing after seek")
         jump = (count - 1) * (10 if fraction > 0.5 else -10)
-        expected = max(0, before + jump) + (0 if paused else last_time - first_time)
+        expected = max(0, before + jump) + (last_time - first_time)
         assert abs(after - expected) <= 3, f"Expected frame {expected:.1f}s after {jump:+d}s, got {after}s"
         print(f"{count} taps at {fraction:.0%}: rendered frame {before}s to {after}s", flush=True)
         before, first_time = after, last_time
+
+
+def native_position():
+    result = use_player_control("position")
+    clock = re.search(r"INSTRUMENTATION_RESULT: position=([0-9:]+)", result)
+    assert clock, result
+    seconds = 0
+    for field in clock.group(1).split(":"):
+        seconds = 60 * seconds + int(field)
+    return seconds
+
+
+def check_paused_fullscreen():
+    # A seek while paused can leave the emulator codec's surface blank. The
+    # native time bar still exposes the exact current playback position.
+    raw = subprocess.check_output(["adb", "exec-out", "screencap"], timeout=20)
+    width, height = struct.unpack_from("<II", raw)
+    before = native_position()
+    for fraction, jump in [(0.77, 10), (0.23, -10)]:
+        # Stay above Media3's row of centered transport buttons when paused.
+        tap_movie(width * fraction, height * 0.37, 2)
+        time.sleep(0.6)
+        after = native_position()
+        assert abs(after - max(0, before + jump)) <= 1, f"Fullscreen {jump:+d}s: {before}s to {after}s"
+        print(f"Paused fullscreen {jump:+d}s: native position {before}s to {after}s", flush=True)
+        before = after
 
 
 def main():
@@ -183,7 +213,7 @@ def main():
            "The native fullscreen activity did not open")
     use_player_control("exo_play_pause")
     expect(lambda: not playing(sh("dumpsys", "audio"), app_uid), "The fullscreen movie did not pause")
-    check_seek_gestures([(0.77, 2), (0.23, 2)], paused=True)
+    check_paused_fullscreen()
     assert not playing(sh("dumpsys", "audio"), app_uid), "Seeking resumed a paused movie"
     use_player_control("exo_play_pause")
     expect(concurrent, "The fullscreen movie did not resume alongside background audio")
@@ -203,6 +233,12 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
+        try:
+            capture = subprocess.check_output(["adb", "exec-out", "screencap", "-p"], timeout=20)
+            Path("mix-screen.png").write_bytes(capture)
+            sh("uiautomator", "dump", "/data/local/tmp/mix-ui.xml")
+        except (OSError, subprocess.SubprocessError) as diagnostic_error:
+            print(f"Could not capture failure screen: {diagnostic_error}", file=sys.stderr)
         for path, command in [
             ("mix-audio.txt", ["shell", "dumpsys", "audio"]),
             ("mix-logcat.txt", ["logcat", "-d", "-t", "1200"]),
