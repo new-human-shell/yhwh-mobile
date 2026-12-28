@@ -96,3 +96,9 @@ The same rule can apply only when connected or disconnected, in portrait or land
 A tool can include a JavaScript function body in a `plugin` block. It gets a copy of its own saved data and the current event. It returns rows for the app to draw. Running code in a short-lived worker keeps it away from the page, Android bridge and account credentials. The app checks the first view before saving. Bad code leaves the old tool in place. Changes to app settings go through the app's own checks.
 
 Choose a tool's location button to request approximate location, or its file button to pick a text file to read or save. Sharing opens the system chooser. Only use tools you trust with the data you give them. Use history to restore older tools. Restoring a tool cannot take back a file sent or saved outside the app. Adding a new Android capability that the app does not yet expose requires a new build.
+
+## Release checks
+
+Android assembles and verifies the APK, then stages it for the CEO publisher. iOS builds and publishes the unsigned device archive. Both workflows offer TypeScript and Node tests. Android diagnostics also run the playback emulator, and iOS diagnostics build the simulator and run the UI tests.
+
+In GitHub Actions, select the platform workflow, choose **Run workflow** and check **Run … without publishing** (CLI input `diagnostics=true`). Leaving it unchecked runs the normal build and release steps on `master`.

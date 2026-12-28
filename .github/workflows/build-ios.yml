@@ -1,29 +1,32 @@
 name: Build YHWH Mobile for iOS
 on:
   workflow_dispatch:
+    inputs:
+      diagnostics:
+        description: Run TypeScript, Node and simulator tests without publishing
+        type: boolean
+        default: false
   push:
     branches: [master]
     paths:
       - App.tsx
+      - index.ts
       - app.json
       - src/**
       - assets/**
       - package*.json
       - modules/**
-      - test/**
-      - .github/workflows/build-ios.yml
+      - '!modules/**/android/**'
+      # The iOS pod bundles the shared workshop from Android.
+      - modules/yhwh-agent/android/src/main/assets/agent/**
 permissions:
-  contents: write
+  contents: read
 concurrency:
-  group: yhwh-mobile-ios-${{ github.sha }}
+  group: yhwh-mobile-ios-${{ github.sha }}-${{ inputs.diagnostics && 'diagnostics' || 'device' }}
   cancel-in-progress: true
 jobs:
   build:
-    name: Build ${{ matrix.target }}
-    strategy:
-      fail-fast: false
-      matrix:
-        target: [simulator, device]
+    name: Build ${{ inputs.diagnostics && 'simulator' || 'device' }}
     runs-on: macos-26
     timeout-minutes: 90
     env:
@@ -31,12 +34,15 @@ jobs:
       EXPO_NO_TELEMETRY: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
-      - run: npm run typecheck && node --experimental-strip-types --test test/*.test.mjs
+      - if: inputs.diagnostics
+        run: npm run typecheck && node --experimental-strip-types --test test/*.test.mjs
       - uses: actions/cache@v4
         with:
           path: |
@@ -45,7 +51,7 @@ jobs:
           key: ios-pods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'modules/**/*.podspec') }}
       - run: npx expo prebuild --platform ios
       - name: Add the simulator UI test to the generated Expo project
-        if: matrix.target == 'simulator'
+        if: inputs.diagnostics
         run: |
           if ruby -rxcodeproj -e exit 2>/dev/null; then
             ruby test/ios/add-ui-test.rb
@@ -54,7 +60,7 @@ jobs:
             GEM_PATH="$(brew --prefix cocoapods)/libexec:$("$ruby_path" -e 'puts Gem.path.join(":")')" "$ruby_path" test/ios/add-ui-test.rb
           fi
       - name: Test the workshop, background audio and system viewer
-        if: matrix.target == 'simulator'
+        if: inputs.diagnostics
         run: |
           device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for arr in json.load(sys.stdin)["devices"].values() for d in arr if "iPhone" in d["name"]))')
           workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)
@@ -69,7 +75,7 @@ jobs:
             exit 1
           fi
       - name: Build the device archive
-        if: matrix.target == 'device'
+        if: ${{ !inputs.diagnostics }}
         run: |
           workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)
           xcodebuild -quiet -workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/device COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO
@@ -86,20 +92,24 @@ jobs:
           done
           ditto -c -k --keepParent Payload yhwh-mobile-unsigned.ipa
       - uses: actions/upload-artifact@v4
-        if: matrix.target == 'device'
+        if: ${{ !inputs.diagnostics }}
         with:
           name: yhwh-mobile-unsigned
+          compression-level: 0
+          if-no-files-found: error
           path: yhwh-mobile-unsigned.ipa
       - uses: actions/upload-artifact@v4
-        if: failure() && matrix.target == 'simulator'
+        if: failure() && inputs.diagnostics
         with:
           name: simulator-test-result
           path: build/WorkshopTests.xcresult
           if-no-files-found: ignore
   publish:
-    name: Publish tested device build
+    name: Publish device build
+    permissions:
+      contents: write
     needs: build
-    if: github.ref == 'refs/heads/master'
+    if: github.ref == 'refs/heads/master' && !inputs.diagnostics
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4

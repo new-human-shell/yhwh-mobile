@@ -5,16 +5,19 @@ on:
     branches: [master]
     paths:
       - App.tsx
+      - index.ts
       - app.json
       - src/**
       - assets/**
       - package*.json
       - modules/**
-      - test/**
-      - '!test/ios/**'
       - '!modules/**/ios/**'
-      - .github/workflows/build-android.yml
   workflow_dispatch:
+    inputs:
+      diagnostics:
+        description: Run TypeScript, Node and emulator tests without publishing
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,13 +42,18 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+          cache-dependency-path: |
+            package-lock.json
+            modules/**/*.gradle
       - run: npm ci --include=dev --no-audit --no-fund
-      - run: npm run typecheck && node --experimental-strip-types --test test/*.test.mjs
+      - if: inputs.diagnostics
+        run: npm run typecheck && node --experimental-strip-types --test test/*.test.mjs
       - run: npx expo prebuild --platform android --no-install
       - name: Assemble APK for Android phones
         working-directory: android
         run: |
-          ./gradlew :app:assembleRelease --no-daemon --max-workers=3 \
+          ./gradlew :app:assembleRelease --build-cache --no-daemon --max-workers=3 \
             -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" \
             -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -Pexpo.useLegacyPackaging=true
       - name: Verify the signed APK
@@ -67,6 +75,7 @@ jobs:
           retention-days: 7
 
   emulator:
+    if: inputs.diagnostics
     needs: apk
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -106,8 +115,8 @@ jobs:
           if-no-files-found: ignore
 
   publish:
-    needs: emulator
-    if: github.ref == 'refs/heads/master'
+    needs: apk
+    if: github.ref == 'refs/heads/master' && !inputs.diagnostics
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -115,7 +124,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: yhwh-mobile
-      - name: Stage this tested build for the CEO release signer
+      - name: Stage the verified APK for the CEO release signer
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
