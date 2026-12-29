@@ -94,6 +94,7 @@ export function FileList({ entries, list, folderId, scrollKey, folderScroll, loa
   const renamingId = rename?.entry.id;
   const [initialY] = useState(() => scrollKey && !renamingId ? folderScroll.read(scrollKey) : 0);
   const [restore] = useState(() => new ScrollRestore(initialY));
+  const [startOffset] = useState(() => initialY ? { x: 0, y: initialY } : undefined);
   const viewport = useRef(0);
   const content = useRef(0);
   function restorePosition() {
@@ -173,12 +174,18 @@ export function FileList({ entries, list, folderId, scrollKey, folderScroll, loa
       <Text style={styles.message}>{error || empty}</Text>,
   };
 
+  // A native list created with empty data clamps its initial scroll to zero.
+  // Mount a returning folder only when the first real rows can be measured.
+  if (initialY && loading && !entries.length)
+    return <ActivityIndicator color={colors.lavender} style={{ padding: 24 }} />;
+
   if (onReorder) {
     return <DragList {...common} onMove={onReorder} refreshing={loading} onRefresh={onRefresh} />;
   }
 
   return <PullToRefresh key={`${list}:${folderId ?? ''}:${columns}`} loading={loading} onRefresh={onRefresh}>
     {scroll => <FlatList {...common} {...scroll} ref={listRef} numColumns={columns}
+      contentOffset={startOffset}
       initialNumToRender={initialY ? Math.min(72, Math.ceil(initialY / 67) + 16) : 10}
       maxToRenderPerBatch={initialY ? 32 : 10}
       onLayout={event => { viewport.current = event.nativeEvent.layout.height; restorePosition(); }}
