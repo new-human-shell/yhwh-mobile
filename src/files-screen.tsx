@@ -23,6 +23,7 @@ import { barItems, type Shortcut } from './bottom-bar';
 import { actions, BottomBarEditor } from './bottom-bar-editor';
 import { BinDrawer } from './bin-drawer';
 import { FileList } from './browser';
+import { FolderScroll } from './folder-scroll';
 import { CommandEditor } from './command-editor';
 import { checkPreview, planCommand, type FileCommand } from './file-commands';
 import { matchesGlob, searchMatcher } from './glob';
@@ -157,6 +158,7 @@ export function FilesScreen() {
   const documentSequence = useRef(0);
   const trailRef = useRef<DirectoryTrail>({ back: [], forward: [] });
   const [trail, setTrail] = useState(trailRef.current);
+  const [folderScroll] = useState(() => new FolderScroll());
   const { folder } = trail;
   const [listing, setListing] = useState<FolderContents>();
   const [documents, setDocuments] = useState<Partial<Record<Section, Document>>>({});
@@ -829,6 +831,7 @@ export function FilesScreen() {
     if (document) { closeDocument(); return true; }
     if (section !== 'Browse') { setSection('Browse'); return true; }
     if (atWelcome) return false;
+    if (trail.back.length) { stepDirectory('back'); return true; }
     if (folder?.parent) { goTo(folder.parent); return true; }
     goWelcome();
     return true;
@@ -1271,6 +1274,9 @@ export function FilesScreen() {
   const showList = !document || searching;
   const currentEntry = document?.entry ?? (section === 'Browse' && !onWelcome ? folder : undefined);
   const tabName = actions[section].label;
+  const scrollKey = browsing && folder && !searching
+    ? JSON.stringify([folder.id, prefs.grid, prefs.sort, prefs.ascending, prefs.hidden, prefs.wrapNames, width])
+    : undefined;
   const title = document ? document.entry.name
     : section === 'Browse' ? (onWelcome ? 'YHWH' : folder?.name ?? 'YHWH')
       : tabName;
@@ -1457,7 +1463,8 @@ export function FilesScreen() {
                 </View>
               )}
               <View style={screen.list}>
-                <FileList entries={contents} list={tabName} folderId={section === 'Browse' ? folder?.id : undefined}
+                <FileList key={scrollKey ?? tabName} scrollKey={scrollKey} folderScroll={folderScroll}
+                  entries={contents} list={tabName} folderId={section === 'Browse' ? folder?.id : undefined}
                   loading={loading} grid={section === 'Browse' && prefs.grid}
                   revision={revision} showHidden={prefs.hidden}
                   empty={section === 'Places' ? 'Bookmarked folders appear here.' :

@@ -1,9 +1,10 @@
 import { Archive, CheckCircle2, Circle, File, FileCode, FileImage, FileMusic, FileText, FileVideo, Folder, GripVertical, MoreVertical } from 'lucide-react-native';
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { DragList, DragTarget } from './drag-list';
 import { FileThumbnail, thumbnailVisibility, useVisibleFileIds } from './file-thumbnail';
 import { FolderCount, FolderDetails } from './folder-count';
+import { ScrollRestore, type FolderScroll } from './folder-scroll';
 import type { Entry } from './files';
 import { hasTextMime, isImage, isVideo } from './files';
 import { confirmLongPress, longPressDelay } from './long-press';
@@ -61,11 +62,13 @@ function BookmarkTarget({ item, index, count, move, open, select, children }: {
   </>;
 }
 
-export function FileList({ entries, list, folderId, loading, empty, error, grid, search, thumbnails, folderThumbnails, wrapNames, revision, showHidden,
+export function FileList({ entries, list, folderId, scrollKey, folderScroll, loading, empty, error, grid, search, thumbnails, folderThumbnails, wrapNames, revision, showHidden,
   rename, selection, onPress, onMore, onSelect, onRefresh, onReorder }: {
   entries: Entry[];
   list: string;
   folderId?: string;
+  scrollKey?: string;
+  folderScroll: FolderScroll;
   loading: boolean;
   empty: string;
   error?: string;
@@ -89,14 +92,26 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
   const listRef = useRef<FlatList<Entry>>(null);
   const { visibleIds, onViewableItemsChanged } = useVisibleFileIds();
   const renamingId = rename?.entry.id;
+  const [initialY] = useState(() => scrollKey && !renamingId ? folderScroll.read(scrollKey) : 0);
+  const [restore] = useState(() => new ScrollRestore(initialY));
+  const viewport = useRef(0);
+  const content = useRef(0);
+  function restorePosition() {
+    if (loading || renamingId || !entries.length || !listRef.current) return;
+    const offset = restore.request(viewport.current, content.current);
+    if (offset !== undefined) listRef.current.scrollToOffset({ offset, animated: false });
+  }
   // Keep the new row in view during editing. The current sort order applies
   // again when the name is accepted.
   const displayed = rename ? [rename.entry, ...entries.filter(item => item.id !== renamingId)] : entries;
   const reorderable = !!onReorder && !selection.size && displayed.length > 1 && !rename;
 
   useLayoutEffect(() => {
-    if (renamingId) listRef.current?.scrollToOffset({ offset: 0, animated: false });
-  }, [renamingId]);
+    if (renamingId) {
+      restore.cancel();
+      listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    }
+  }, [renamingId, restore]);
 
   const renderItem = ({ item, index }: { item: Entry; index: number }) => {
     const Icon = fileIcon(item);
@@ -163,7 +178,18 @@ export function FileList({ entries, list, folderId, loading, empty, error, grid,
   }
 
   return <PullToRefresh key={`${list}:${folderId ?? ''}:${columns}`} loading={loading} onRefresh={onRefresh}>
-    {scroll => <FlatList {...common} {...scroll} ref={listRef} numColumns={columns} />}
+    {scroll => <FlatList {...common} {...scroll} ref={listRef} numColumns={columns}
+      initialNumToRender={initialY ? Math.min(72, Math.ceil(initialY / 67) + 16) : 10}
+      maxToRenderPerBatch={initialY ? 32 : 10}
+      onLayout={event => { viewport.current = event.nativeEvent.layout.height; restorePosition(); }}
+      onContentSizeChange={(_, height) => { content.current = height; restorePosition(); }}
+      onScrollBeginDrag={() => restore.cancel()}
+      scrollEventThrottle={16}
+      onScroll={event => {
+        scroll.onScroll?.(event);
+        const y = event.nativeEvent.contentOffset.y;
+        if (scrollKey && !loading && !renamingId && entries.length && restore.moved(y)) folderScroll.save(scrollKey, y);
+      }} />}
   </PullToRefresh>;
 }
 
