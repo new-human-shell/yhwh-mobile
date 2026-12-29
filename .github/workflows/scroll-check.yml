@@ -1,0 +1,62 @@
+name: Check directory restoration with the Android runtime
+on:
+  push:
+    branches: [checks/scroll-layout]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: yhwh-mobile
+          run-id: 52462371245
+          github-token: ${{ github.token }}
+          path: apk
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: npm run typecheck && node --experimental-strip-types --test test/folder-scroll.test.mjs
+      - name: Bundle the TypeScript changes against the existing test runtime
+        env:
+          NODE_ENV: production
+          CI: '1'
+        run: |
+          set -euo pipefail
+          npx expo export:embed --entry-file index.ts --platform android --dev false --bundle-output "$RUNNER_TEMP/index.android.bundle"
+          cd "$RUNNER_TEMP"
+          mkdir -p assets
+          mv index.android.bundle assets/
+          cp "$GITHUB_WORKSPACE/apk/yhwh-mobile.apk" app.apk
+          zip -qd app.apk 'assets/index.android.bundle' 'META-INF/*.RSA' 'META-INF/*.SF' 'META-INF/MANIFEST.MF' || true
+          zip -q0 app.apk assets/index.android.bundle
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/zipalign" -f -p 4 app.apk aligned.apk
+          keytool -genkeypair -keystore debug.p12 -storepass android -keyalg RSA -alias debug -dname 'CN=Android Emulator' -validity 1
+          "$tools/apksigner" sign --ks debug.p12 --ks-pass pass:android --out "$GITHUB_WORKSPACE/scroll-debug.apk" aligned.apk
+      - name: Enable the emulator
+        run: sudo setfacl -m "u:$USER:rw" /dev/kvm || sudo chown "$USER" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: python3 -u test/android-mix/scroll.py scroll-debug.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: scroll-diagnostics
+          path: |
+            mix-ui.xml
+            mix-screen.png
+          if-no-files-found: ignore

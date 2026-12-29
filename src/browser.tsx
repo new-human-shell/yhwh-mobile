@@ -94,11 +94,13 @@ export function FileList({ entries, list, folderId, scrollKey, folderScroll, loa
   const renamingId = rename?.entry.id;
   const [initialY] = useState(() => scrollKey && !renamingId ? folderScroll.read(scrollKey) : 0);
   const [restore] = useState(() => new ScrollRestore(initialY));
+  useLayoutEffect(() => { console.warn('DIR mount',scrollKey,initialY); }, [scrollKey,initialY]);
   const viewport = useRef(0);
   const content = useRef(0);
   function restorePosition() {
     if (loading || renamingId || !entries.length || !listRef.current) return;
     const offset = restore.request(viewport.current, content.current);
+    console.warn('DIR size', scrollKey, viewport.current, content.current, offset);
     if (offset !== undefined) listRef.current.scrollToOffset({ offset, animated: false });
   }
   // Keep the new row in view during editing. The current sort order applies
@@ -188,6 +190,7 @@ export function FileList({ entries, list, folderId, scrollKey, folderScroll, loa
       onScroll={event => {
         scroll.onScroll?.(event);
         const y = event.nativeEvent.contentOffset.y;
+        console.warn('DIR move',scrollKey,y,loading,entries.length);
         if (scrollKey && !loading && !renamingId && entries.length && restore.moved(y)) folderScroll.save(scrollKey, y);
       }} />}
   </PullToRefresh>;

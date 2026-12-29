@@ -47,7 +47,13 @@ def tap(node):
 
 def find(pattern, click=False):
     def poll():
-        for node in screen():
+        nodes = screen()
+        if any("com.google.android.googlesdksetup" in n.get("text", "") or "Pixel Launcher" in n.get("text", "") for n in nodes):
+            close = next((n for n in nodes if n.get("text", "").lower() == "close app"), None)
+            if close is not None:
+                tap(close)
+            return False
+        for node in nodes:
             names = [node.get("text", ""), node.get("content-desc", "")]
             if any(re.search(pattern, name, re.I) for name in names):
                 if click:
@@ -143,7 +149,7 @@ def tap_movie(x, y, count):
 def check_seek_gestures(sequence):
     before, first_time, width, height = expect(movie_frame, "Playback clock not visible")
     for fraction, count in sequence:
-        tap_movie(width * fraction, height // 2, count)
+        tap_movie(width * fraction, height * .35, count)
         taps_ended = time.monotonic()
         time.sleep(1)
         after, last_time, _, _ = expect(movie_frame, "Clock missing after seek")
@@ -153,6 +159,58 @@ def check_seek_gestures(sequence):
         assert abs(after - expected) <= 3, f"Expected frame {expected:.1f}s after {jump:+d}s, got {after}s"
         print(f"{count} taps at {fraction:.0%}: rendered frame {before}s to {after}s", flush=True)
         before, first_time = after, last_time
+
+
+def volume_control(name="volume"):
+    result = use_player_control(name)
+    volume = re.search(r"INSTRUMENTATION_RESULT: volume=(\d+)", result)
+    box = re.search(r"INSTRUMENTATION_RESULT: box=(\d+ \d+ \d+ \d+)", result)
+    assert volume and box, result
+    return int(volume[1]), tuple(map(int, box[1].split()))
+
+
+def window_brightness():
+    # WindowManager includes sbrt only for an explicit per-window override.
+    dump = sh("dumpsys", "window", "windows")
+    return re.findall(r"\bsbrt=([0-9.]+)", dump)
+
+
+def check_levels(mode):
+    size = subprocess.check_output(["adb", "exec-out", "screencap"], timeout=20)
+    width, height = struct.unpack_from("<II", size)
+    before = sh("settings", "get", "system", "screen_brightness")
+    device_volume = sh("cmd", "media_session", "volume", "--stream", "3", "--get").splitlines()[-1]
+
+    def drag(x, y1, y2):
+        sh("input", "swipe", str(round(x)), str(round(y1)), str(round(x)), str(round(y2)), "350")
+
+    start, _ = volume_control()
+    assert start == 100, (mode, start)
+    drag(width * .74, height * .31, height * .58)
+    reduced, _ = volume_control()
+    assert 0 < reduced < start, (mode, reduced)
+    drag(width * .74, height * .36, height * .21)
+    raised, _ = volume_control()
+    assert reduced < raised < start, (mode, reduced, raised)
+    drag(width * .24, height * .30, height * .62)
+    dim = window_brightness()
+    drag(width * .24, height * .37, height * .21)
+    light = window_brightness()
+    print(mode, 'window brightness', dim, light, flush=True)
+    assert dim != light, (dim, light)
+    assert before == sh("settings", "get", "system", "screen_brightness")
+    same, (l, t, r, b) = volume_control()
+    assert same == raised
+    sh("input", "tap", str((l+r)//2), str((t+b)//2))
+    opened, (l, t, r, b) = volume_control("slider")
+    assert opened == raised and b-t > r-l, (opened, raised, l,t,r,b)
+    drag((l+r)//2, t+2, b-2)
+    assert volume_control()[0] == 0
+    drag((l+r)//2, b-2, t+2)
+    assert volume_control()[0] == 100
+    assert sh("cmd", "media_session", "volume", "--stream", "3", "--get").splitlines()[-1] == device_volume
+    print(f"{mode}: right drag {start} to {reduced} to {raised}, left drag preserved volume, "
+          "speaker preserved level and slider reached 0 and 100, system settings unchanged", flush=True)
 
 
 def native_position():
@@ -182,6 +240,8 @@ def check_paused_fullscreen():
 
 
 def main():
+    assert sh("getprop", "ro.kernel.qemu") == "1"
+    sh("am", "force-stop", "com.google.android.googlesdksetup")
     adb("install", "-g", sys.argv[1])
     adb("install", sys.argv[2])
     adb("install", sys.argv[4])
@@ -196,6 +256,7 @@ def main():
     sh("am", "start", "-W", "-n", APP + "/.MainActivity")
     find("device home|^Home directory$", click=True)
     find("^Download$", click=True)
+    initial_brightness = window_brightness()
     find("^" + re.escape(VIDEO) + "$", click=True)
 
     def concurrent():
@@ -207,6 +268,8 @@ def main():
     verify_background(expect(concurrent, "Concurrent playback stopped"))
     print("Two active media UIDs", app_uid, probe_uid, "with focus remaining in", PROBE, flush=True)
 
+    check_levels("inline")
+    verify_background(expect(concurrent, "Level changes interrupted mixed audio"))
     check_seek_gestures([(0.77, 3), (0.23, 2), (0.23, 8)])
 
     sh("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
@@ -215,6 +278,7 @@ def main():
            "The native fullscreen activity did not open")
     use_player_control("exo_play_pause")
     expect(lambda: not playing(sh("dumpsys", "audio"), app_uid), "The fullscreen movie did not pause")
+    check_levels("fullscreen")
     check_paused_fullscreen()
     assert not playing(sh("dumpsys", "audio"), app_uid), "Seeking resumed a paused movie"
     use_player_control("exo_play_pause")
@@ -224,6 +288,7 @@ def main():
     find("^Back from video$", click=True)
     expect(lambda: not playing(sh("dumpsys", "audio"), app_uid), "Built-in player did not release playback")
     verify_background(sh("dumpsys", "audio"))
+    expect(lambda: window_brightness() == initial_brightness, "Window brightness was not restored")
     find("^" + re.escape(VIDEO) + "$", click=True)
     expect(concurrent, "Reopening did not restart mixed playback")
     find("^System viewer$", click=True)
