@@ -149,7 +149,7 @@ def tap_movie(x, y, count):
 def check_seek_gestures(sequence):
     before, first_time, width, height = expect(movie_frame, "Playback clock not visible")
     for fraction, count in sequence:
-        tap_movie(width * fraction, height // 2, count)
+        tap_movie(width * fraction, height * .35, count)
         taps_ended = time.monotonic()
         time.sleep(1)
         after, last_time, _, _ = expect(movie_frame, "Clock missing after seek")
