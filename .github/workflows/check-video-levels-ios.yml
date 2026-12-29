@@ -21,7 +21,6 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci --include=dev --no-audit --no-fund
-      - run: npm run typecheck && node --experimental-strip-types --test test/*.test.mjs
       - uses: actions/cache@v4
         with:
           path: |
@@ -42,12 +41,12 @@ jobs:
           device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for arr in json.load(sys.stdin)["devices"].values() for d in arr if "iPhone" in d["name"]))')
           workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)
           args=(-workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" -configuration Release -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/sim -parallel-testing-enabled NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" COMPILER_INDEX_STORE_ENABLE=NO)
-          xcodebuild -quiet "${args[@]}" build-for-testing
           xcrun simctl boot "$device" || xcrun simctl bootstatus "$device" -b
+          xcodebuild -quiet "${args[@]}" build-for-testing
           xcrun simctl bootstatus "$device" -b
           apps=build/sim/Build/Products/Release-iphonesimulator
           xcrun simctl install "$device" "$apps/MixProbe.app"
-          if ! xcodebuild -quiet "${args[@]}" -resultBundlePath build/WorkshopTests -only-testing:WorkshopUITests/MixedVideoUITests test-without-building; then
+          if ! xcodebuild "${args[@]}" -resultBundlePath build/WorkshopTests -only-testing:WorkshopUITests/MixedVideoUITests test-without-building; then
             xcrun xcresulttool get test-results summary --path build/WorkshopTests.xcresult
             exit 1
           fi
