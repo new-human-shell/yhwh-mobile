@@ -87,23 +87,27 @@ final class MixedVideoUITests: XCTestCase {
 
     private func checkLevels(_ app: XCUIApplication, _ view: XCUIElement) throws {
         let button = app.buttons["Video volume"]
-        if !button.exists {
-            // Restore controls if the simulator took longer than the fade delay.
-            view.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.30)).tap()
-        }
-        XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
         let slider = app.sliders["Video volume level"]
-        XCTAssertFalse(slider.exists, "Slider opened without a tap and can intercept seek gestures")
+        // The speaker fades after four seconds. Even a successful XCTest
+        // existence query can race that timeout on a busy simulator.
+        view.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.30)).tap()
+        guard button.exists else {
+            XCTFail("A tap on the movie did not reveal the speaker")
+            return
+        }
         let initial = try XCTUnwrap(button.value as? String)
         button.tap()
-        XCTAssertTrue(slider.waitForExistence(timeout: 2))
+        guard slider.exists || slider.waitForExistence(timeout: 2) else {
+            XCTFail("The speaker did not open a volume slider")
+            return
+        }
         XCTAssertEqual(button.value as? String, initial, "Opening the slider muted the video")
         let top = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))
         let middle = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         top.press(forDuration: 0.1, thenDragTo: middle)
         let reduced = try XCTUnwrap(button.value as? String)
         XCTAssertNotEqual(reduced, initial)
-        button.tap()
+        if slider.exists { button.tap() }
 
         func swipeUp(_ x: CGFloat) {
             let start = view.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.68))
@@ -140,13 +144,14 @@ final class MixedVideoUITests: XCTestCase {
         movie.tap()
         let playing = app.descendants(matching: .any)["video-playing"].firstMatch
         XCTAssertTrue(playing.waitForExistence(timeout: 12), app.debugDescription)
-        // Test the slider immediately, before a seek can hide a startup overlay.
-        // Report independent seek, slider and background audio failures together.
+        // Keep the original double-tap coordinates at startup. An unrequested
+        // slider in that location previously swallowed the first seek.
         continueAfterFailure = true
-        do { try checkLevels(app, playing) }
-        catch { XCTFail("Volume controls: \(error)") }
+        XCTAssertFalse(app.sliders["Video volume level"].exists, "Slider opened without a tap")
         do { try checkSeekGestures(playing) }
         catch { XCTFail("Seek gestures: \(error)") }
+        do { try checkLevels(app, playing) }
+        catch { XCTFail("Volume controls: \(error)") }
         continueAfterFailure = false
         probe.activate()
         XCTAssertTrue(status.waitForExistence(timeout: 10), probe.debugDescription)
