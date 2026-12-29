@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
 import android.os.Bundle;
+import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 
@@ -36,6 +37,25 @@ public final class Controls extends Instrumentation {
         while (SystemClock.uptimeMillis() < deadline) {
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             if (root != null) {
+                if ("volume".equals(control) || "slider".equals(control)) {
+                    for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText("Video volume")) {
+                        String label = String.valueOf(node.getContentDescription());
+                        boolean level = label.equals("Video volume level");
+                        if (!node.isVisibleToUser() || level != "slider".equals(control)) continue;
+                        if (!level && !label.matches("Video volume [0-9]+%")) continue;
+                        Rect bounds = new Rect();
+                        node.getBoundsInScreen(bounds);
+                        Bundle result = new Bundle();
+                        result.putString("box", bounds.flattenToString());
+                        if (level) {
+                            result.putInt("volume", Math.round(node.getRangeInfo().getCurrent()));
+                        } else {
+                            result.putInt("volume", Integer.parseInt(label.replaceAll("[^0-9]", "")));
+                        }
+                        finish(Activity.RESULT_OK, result);
+                        return;
+                    }
+                }
                 if ("position".equals(control)) {
                     AccessibilityNodeInfo position = visible(root, "exo_position");
                     CharSequence clock = position == null ? null : position.getText();
