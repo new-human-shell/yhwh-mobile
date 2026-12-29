@@ -25,6 +25,10 @@ internal class VideoGain : BaseAudioProcessor() {
   }
 
   override fun queueInput(inputBuffer: ByteBuffer) {
+    // Before the first sample or after reset, Media3 can use the same
+    // EMPTY_BUFFER for input and output. ByteBuffer forbids even an empty self-copy.
+    if (!inputBuffer.hasRemaining()) return
+
     val output = replaceOutputBuffer(inputBuffer.remaining())
     val gain = multiplier
     if (gain == 1f) output.put(inputBuffer)

@@ -1,6 +1,6 @@
 // Expo presents native playback controls in a separate activity/controller for
 // fullscreen. Install on those player surfaces so the gesture travels with them.
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +54,10 @@ insert(controller, '        self?.isFullscreen = false', `
 
 // Keep the gain with each ExoPlayer, across inline and fullscreen surfaces.
 copyFileSync(join(source, 'VideoGain.kt'), join(android, 'VideoGain.kt'));
+// Run with ./gradlew :expo-video:testDebugUnitTest from the generated android directory.
+const androidTests = join(video, 'android/src/test/java/expo/modules/video');
+mkdirSync(androidTests, { recursive: true });
+copyFileSync(join(source, '../../test/android-mix/VideoGainTest.kt'), join(androidTests, 'VideoGainTest.kt'));
 copyFileSync(join(source, 'VideoGain.m'), join(ios, 'VideoGain.m'));
 const videoPlayer = join(android, 'player', 'VideoPlayer.kt');
 const original = '  private var renderersFactory = DefaultRenderersFactory(context)';
