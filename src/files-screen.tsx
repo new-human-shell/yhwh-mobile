@@ -1375,7 +1375,7 @@ export function FilesScreen() {
     hidden: () => setPreference({ hidden: !prefs.hidden }),
   };
   return (
-    <KeyboardAvoidingView style={[screen.safe, { paddingTop: insets.top, paddingBottom: insets.bottom }]}
+    <KeyboardAvoidingView style={[screen.safe, !video && { paddingTop: insets.top, paddingBottom: insets.bottom }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={screen.frame}>
         <Animated.View style={[screen.main, contentStyle]} accessibilityElementsHidden={drawer || showingMedia || moreOpen}

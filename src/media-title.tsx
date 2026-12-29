@@ -4,14 +4,14 @@ import { mediaPath } from './entry-path';
 import type { Entry } from './files';
 import { colors } from './ui';
 
-export function MediaTitle({ entry, wrapName, remotePath }: {
-  entry: Entry; wrapName?: boolean; remotePath?: string;
+export function MediaTitle({ entry, wrapName, remotePath, inline }: {
+  entry: Entry; wrapName?: boolean; remotePath?: string; inline?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const { height } = useWindowDimensions();
   const title = expanded ? mediaPath(entry, remotePath) : entry.name;
   // A very deep path must be readable without pushing the player offscreen.
-  return <ScrollView key={entry.id} style={[!remotePath && styles.header, { maxHeight: height * 0.25 }]}
+  return <ScrollView key={entry.id} style={[!inline && styles.header, { maxHeight: height * 0.25 }]}
     nestedScrollEnabled bounces={false}>
     <Pressable testID="media-title" accessibilityRole="button" accessibilityLabel={title}
       accessibilityHint={expanded ? 'Show file name only' : 'Show full path'}

@@ -4,11 +4,14 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -81,8 +84,46 @@ internal class VideoLevels(
   private var startLevel = 0f
   private var vertical: Boolean? = null
   private var previousBrightness: Float? = null
+  // Only the embedded player owns these changes. Expo handles its separate
+  // fullscreen activity. A cloud movie may live inside a dialog window.
+  private var restoreBars: (() -> Unit)? = null
+
+  @Suppress("DEPRECATION")
+  private fun fitWindow() {
+    if (surface !== owner.playerView || !surface.isAttachedToWindow) return
+    val root = surface.rootView
+    if (root.width <= root.height) {
+      restoreBars?.invoke()
+      restoreBars = null
+      return
+    }
+    if (Build.VERSION.SDK_INT >= 30) {
+      val controller = surface.windowInsetsController ?: return
+      val status = WindowInsets.Type.statusBars()
+      val navigation = WindowInsets.Type.navigationBars()
+      if (restoreBars == null) {
+        val insets = surface.rootWindowInsets ?: return
+        val prior = controller.systemBarsBehavior
+        val visible = (if (insets.isVisible(status)) status else 0) or
+          (if (insets.isVisible(navigation)) navigation else 0)
+        restoreBars = {
+          controller.systemBarsBehavior = prior
+          if (visible != 0) controller.show(visible)
+        }
+      }
+      controller.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+      controller.hide(status or navigation)
+    } else {
+      val prior = root.systemUiVisibility
+      if (restoreBars == null) restoreBars = { root.systemUiVisibility = prior }
+      root.systemUiVisibility = prior or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+        View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+    }
+  }
+
   private val focusListener = android.view.ViewTreeObserver.OnWindowFocusChangeListener { focused ->
     if (focused) {
+      fitWindow()
       owner.videoBrightness?.let { applyBrightness(it) }
       syncVolume()
     }
@@ -99,6 +140,7 @@ internal class VideoLevels(
       rightMargin = dp(60)
     })
     surface.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+      fitWindow()
       val length = (surface.height - dp(120)).coerceIn(dp(80), dp(156))
       if (slider.layoutParams.width != length) {
         slider.layoutParams = slider.layoutParams.apply { width = length }
@@ -255,6 +297,8 @@ internal class VideoLevels(
 
   override fun onViewDetachedFromWindow(view: View) {
     view.viewTreeObserver.removeOnWindowFocusChangeListener(focusListener)
+    restoreBars?.invoke()
+    restoreBars = null
     previousBrightness?.let { applyBrightness(it) }
     previousBrightness = null
     surface.removeCallbacks(dismiss)

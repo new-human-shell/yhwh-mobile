@@ -108,7 +108,7 @@ def verify_background(audio):
     assert len(set(samples[-5:])) > 1, "Background playhead stopped"
 
 
-def movie_frame():
+def movie_frame(landscape=False):
     start = time.monotonic()
     raw = subprocess.check_output(["adb", "exec-out", "screencap"], timeout=20)
     instant = (start + time.monotonic()) / 2
@@ -119,6 +119,16 @@ def movie_frame():
     # Sample several lines to ignore native controls and transient feedback.
     film_width = min(width, height * 128 // 80)
     film_left = (width - film_width) // 2
+    if landscape:
+        # The 128:80 movie fills the Pixel 6 vertically, with black sides.
+        # Its green sync stripe should reach both edges after controls fade.
+        if width <= height:
+            return
+        for y in (3, height - 4):
+            offset = header + 4 * (y * width + film_left + film_width // 16)
+            r, g, b = raw[offset:offset + 3]
+            if g <= max(r, b) + 40:
+                return
     frames = []
     for y in range(height // 4, height * 3 // 4, max(1, height // 60)):
         colors = []
@@ -133,6 +143,41 @@ def movie_frame():
             frames.append(sum((r > b) << bit for bit, (r, g, b) in enumerate(colors[1:])))
     if frames:
         return Counter(frames).most_common(1)[0][0], instant, width, height
+
+
+def check_rotation(concurrent):
+    def bars(visible):
+        state = sh("dumpsys", "window", "displays").partition("WindowInsetsStateController")[2]
+        dump = state.partition("Control map:")[0]
+        return all(re.search(r"InsetsSource .*type=" + kind + r" .*visible=" + visible, dump)
+                   for kind in ("statusBars", "navigationBars"))
+
+    def chrome_hidden():
+        nodes = screen()
+        return nodes and not any(n.get("content-desc") in ("Back from video", "System viewer", "Video volume")
+                                 or n.get("resource-id") == "media-title" for n in nodes)
+
+    auto = sh("settings", "get", "system", "accelerometer_rotation")
+    before = expect(movie_frame, "No movie before rotation")[0]
+    try:
+        sh("wm", "user-rotation", "lock", "1")
+        wide, _, width, height = expect(lambda: movie_frame(landscape=True), "Movie did not fill landscape")
+        expect(lambda: bars("false"), "System bars remained visible in landscape")
+        expect(chrome_hidden, "Landscape video controls did not fade")
+        tap_movie(width / 2, height * .31, 1)
+        find("^Back from video$")
+        expect(chrome_hidden, "The landscape back button stayed visible")
+        verify_background(expect(concurrent, "Rotating interrupted mixed audio"))
+    finally:
+        sh("wm", "user-rotation", "lock", "0")
+        if auto == "1":
+            sh("wm", "user-rotation", "free")
+    expect(lambda: bars("true"), "System bars did not return in portrait")
+    find("^Back from video$")
+    find("^System viewer$")
+    after, _, width, height = expect(movie_frame, "No movie after rotation")
+    assert width < height and before <= wide < after, (before, wide, after)
+    verify_background(expect(concurrent, "Returning to portrait interrupted mixed audio"))
 
 
 def use_player_control(name):
@@ -317,11 +362,12 @@ def main():
 
     check_media_title(VIDEO)
     verify_background(expect(concurrent, "Toggling the path interrupted playback"))
+    sh("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
+    check_rotation(concurrent)
     check_levels("inline")
     verify_background(expect(concurrent, "Level changes interrupted mixed audio"))
     check_seek_gestures([(0.77, 3), (0.23, 2), (0.23, 8)])
 
-    sh("settings", "put", "secure", "immersive_mode_confirmations", "confirmed")
     use_player_control("exo_fullscreen")
     expect(lambda: "expo.modules.video.FullscreenPlayerActivity" in sh("dumpsys", "activity", "top"),
            "The native fullscreen activity did not open")

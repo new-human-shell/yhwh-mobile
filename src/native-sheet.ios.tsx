@@ -11,7 +11,7 @@ export function NativeSheet({ open, tall, background, onClose, onAfterClose, chi
   // The document picker needs a settled presenting controller. Modal's
   // onDismiss runs after UIKit completes the dismissal.
   return (
-    <Modal transparent visible={open} presentationStyle="overFullScreen" animationType="none"
+    <Modal transparent visible={open} supportedOrientations={['portrait', 'portrait-upside-down', 'landscape']} presentationStyle="overFullScreen" animationType="none"
       onRequestClose={onClose} onDismiss={onAfterClose}>
       <View style={[sheet.overlay, { paddingTop: top }]}>
         <Pressable accessibilityRole="button" accessibilityLabel="Dismiss sheet"

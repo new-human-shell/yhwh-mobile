@@ -7,7 +7,7 @@ import {
   Plus, RefreshCw, Unlink, X,
 } from 'lucide-react-native';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, AppState, Linking, Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Linking, Modal, Platform, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { browse, download, forget, inheritAccount, isDraft, pendingDeletes, reconcile, remember, type Cloud } from './cloud';
 import { useCloudBackground } from './cloud-background';
 import { cloudUrl, publishingFolder } from './cloud-listing';
@@ -294,6 +294,24 @@ export function Clouds({ clouds, current, selected, picked, choose, update, open
   const top = active && new URL(active.url).pathname === '/dav/';
   const status = active && jobs.status[active.id];
   const candidate = active && selected?.id === active.id && picked ? picked : current;
+  // Keep cloud playback out of the scrolling file sheet in both orientations.
+  // The download stays owned by this screen until the movie closes.
+  if (preview && active && isVideo(preview.file)) {
+    return <Modal visible presentationStyle="fullScreen" onRequestClose={back}
+      supportedOrientations={['portrait', 'portrait-upside-down', 'landscape']}
+      statusBarTranslucent navigationBarTranslucent>
+      <VideoViewer key={preview.file.id} entry={preview.file} onClose={back}
+        remotePath={decodeURIComponent(active.url) + preview.path}
+        onSystemViewer={() => { shared.current = preview.file; external(preview.file); }}>
+        {active.folder && <RowAction icon={FolderOpen} label="Open local copy" detail="Use the file in your synced folder"
+          onPress={() => perform(async signal => {
+            const entry = await localCopy(active.folder!, preview.path);
+            if (!signal.aborted) open(entry);
+          })} />}
+        {!!error && <Text style={[styles.message, { color: colors.danger }]}>{error}</Text>}
+      </VideoViewer>
+    </Modal>;
+  }
   return <>
     {(editing || active) && <RowAction icon={ArrowLeft} label={preview || path ? 'Back' : 'All clouds'} onPress={back} />}
     {loading && <View style={{ flexDirection: 'row', alignItems: 'center' }}>
@@ -311,16 +329,15 @@ export function Clouds({ clouds, current, selected, picked, choose, update, open
         secureTextEntry onChangeText={setPassword} onSubmitEditing={connect} />
       <RowAction icon={CloudIcon} label="Connect" detail="Saved securely on this device" onPress={connect} />
     </View> : active ? <>
-      {preview && (isVideo(preview.file) || isImage(preview.file))
-        ? <MediaTitle key={preview.file.id} entry={preview.file} remotePath={decodeURIComponent(active.url) + preview.path} />
+      {preview && isImage(preview.file)
+        ? <MediaTitle inline key={preview.file.id} entry={preview.file} remotePath={decodeURIComponent(active.url) + preview.path} />
         : <Text selectable style={styles.message}>{name(active)}{preview?.path ?? path}</Text>}
       {preview ? <>
         {preview.text !== undefined ? <Text selectable style={{ color: colors.text, lineHeight: 22 }}>{preview.text}</Text>
           : preview.mime === 'application/pdf' ? <PdfReader file={preview.file} />
           : !preview.mime && isImage(preview.file) ? <Image source={preview.file.uri} accessible accessibilityLabel={preview.file.name}
             style={{ width: '100%', height: 340 }} contentFit="contain" cachePolicy="none" />
-          : isVideo(preview.file) ? <VideoViewer entry={preview.file} key={preview.file.id}
-            onSystemViewer={() => { shared.current = preview.file; external(preview.file); }} /> : null}
+          : null}
         <View style={styles.group}>
           {active.folder && <RowAction icon={FolderOpen} label="Open local copy" detail="Use the file in your synced folder"
             onPress={() => perform(async signal => {
