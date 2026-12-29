@@ -36,6 +36,7 @@
         <package android:name="org.ld0.lanternduel"/>
         <package android:name="org.ld0.dos"/>
         <package android:name="com.thedynamiclinker.yhwh.tenistime.preview"/>
+        <package android:name="org.ld0.yhwh.helth"/>
     </queries>
         <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />

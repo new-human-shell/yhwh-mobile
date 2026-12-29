@@ -62,7 +62,8 @@ final class SuiteCatalog {
             new App("org.ld0.tabulate", "Tabulate", "tabulate.apk", "814dbec83d84d89356b12ea4b38912c76761bd6af6ec3c5772fe630b1fa7ab1f"),
             new App("org.ld0.lanternduel", "TouchRis 2", "touchris-2.apk", "397bd22286a2ea260a92654ef0144b17f7e7439c68e8480036aa082be643ce71"),
             new App("org.ld0.dos", "DOS", "loom.apk", "37bc6e9ae78c2d3555eacd352b3adde9822fbb865df52631e07551790a23864e"),
-            new App("com.thedynamiclinker.yhwh.tenistime.preview", "YHWH Alarm", "alarm.apk", "be5a3d89241c7eebb047f31c97dd6a7ecd7416e291cd1d04a762841372cfcdfc")
+            new App("com.thedynamiclinker.yhwh.tenistime.preview", "YHWH Alarm", "alarm.apk", "be5a3d89241c7eebb047f31c97dd6a7ecd7416e291cd1d04a762841372cfcdfc"),
+            new App("org.ld0.yhwh.helth", "YHWH Helth", "yhwh-helth.apk", "7e9084ce773159d6257d47a731e6402691fe45e48c091dd5a3e8ae9285561bda")
     };
     static final class Release {
         final App app;
