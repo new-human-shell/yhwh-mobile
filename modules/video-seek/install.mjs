@@ -19,26 +19,35 @@ function insert(path, anchor, addition) {
 }
 
 copyFileSync(join(source, 'VideoTapSeek.kt'), join(android, 'VideoTapSeek.kt'));
+copyFileSync(join(source, 'VideoLevels.kt'), join(android, 'VideoLevels.kt'));
 copyFileSync(join(source, 'VideoTapSeek.swift'), join(ios, 'VideoTapSeek.swift'));
-insert(join(android, 'VideoView.kt'), '    VideoManager.registerVideoView(this)', '\n    playerView.installTapSeek()');
-insert(join(android, 'FullscreenPlayerActivity.kt'), '    playerView = findViewById(R.id.player_view)', '\n    playerView.installTapSeek()');
+insert(join(android, 'VideoView.kt'), '  private val currentActivity = appContext.throwingActivity', '\n  internal var videoBrightness: Float? = null');
+insert(join(android, 'VideoView.kt'), '    VideoManager.registerVideoView(this)', '\n    playerView.installTapSeek(currentActivity.window, this)');
+insert(join(android, 'FullscreenPlayerActivity.kt'), '    playerView = findViewById(R.id.player_view)', '\n    playerView.installTapSeek(window, videoView)');
 
+copyFileSync(join(source, 'VideoLevels.swift'), join(ios, 'VideoLevels.swift'));
 const controller = join(ios, 'OrientationAVPlayerViewController.swift');
 insert(controller, '  weak var forwardDelegate: AVPlayerViewControllerDelegate?', `
   #if os(iOS)
+  private lazy var videoLevels = VideoLevels(movie: self)
   private lazy var tapSeek = VideoTapSeek(movie: self)
   #endif`);
 insert(controller, '    self.delegate = self', `
     #if os(iOS)
+    videoLevels.install(in: view)
     view.addGestureRecognizer(tapSeek)
     #endif`);
 insert(controller, '        self?.isFullscreen = true', `
         #if os(iOS)
         if let self, let fullscreen = context.view(forKey: .to) {
+          self.videoLevels.install(in: fullscreen)
           fullscreen.addGestureRecognizer(self.tapSeek)
         }
         #endif`);
 insert(controller, '        self?.isFullscreen = false', `
         #if os(iOS)
-        if let self { self.view.addGestureRecognizer(self.tapSeek) }
+        if let self {
+          self.videoLevels.install(in: self.view)
+          self.view.addGestureRecognizer(self.tapSeek)
+        }
         #endif`);

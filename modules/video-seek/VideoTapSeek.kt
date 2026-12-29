@@ -4,6 +4,7 @@ import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ViewConfiguration
+import android.view.Window
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.media3.common.Player
@@ -13,7 +14,8 @@ import kotlin.math.abs
 
 /** PlayerView receives background touches after its buttons and time bar have handled theirs. */
 @androidx.annotation.OptIn(UnstableApi::class)
-internal fun PlayerView.installTapSeek() {
+internal fun PlayerView.installTapSeek(window: Window, owner: VideoView) {
+  val levels = VideoLevels(this, window, owner)
   val playerView = this
   val timeout = ViewConfiguration.getDoubleTapTimeout().toLong()
   val slop = ViewConfiguration.get(context).scaledDoubleTapSlop
@@ -37,7 +39,18 @@ internal fun PlayerView.installTapSeek() {
   val singleTap = Runnable { performClick(); lastSide = 0 }
 
   val detector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-    override fun onDown(event: MotionEvent): Boolean = true
+    override fun onDown(event: MotionEvent): Boolean {
+      levels.begin(event.x, event.y)
+      return true
+    }
+
+    override fun onScroll(first: MotionEvent?, event: MotionEvent, dx: Float, dy: Float): Boolean {
+      if (multipleFingers) return false
+      removeCallbacks(singleTap)
+      lastSide = 0
+      levels.drag(event.x, event.y)
+      return true
+    }
 
     override fun onSingleTapUp(event: MotionEvent): Boolean {
       if (multipleFingers) return false
@@ -71,15 +84,24 @@ internal fun PlayerView.installTapSeek() {
       return true
     }
   })
+  detector.setIsLongpressEnabled(false)
   detector.setOnDoubleTapListener(null) // Process every valid tap, including the third and fourth.
   setOnTouchListener { _, event ->
-    if (event.actionMasked == MotionEvent.ACTION_DOWN) multipleFingers = false
+    if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+      multipleFingers = false
+      // Cloud previews are embedded in a vertically scrolling sheet.
+      parent?.requestDisallowInterceptTouchEvent(true)
+    }
     if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN || event.actionMasked == MotionEvent.ACTION_CANCEL) {
       multipleFingers = true
       lastSide = 0
       removeCallbacks(singleTap)
     }
     detector.onTouchEvent(event)
+    if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+      parent?.requestDisallowInterceptTouchEvent(false)
+      levels.end()
+    }
     true
   }
 }

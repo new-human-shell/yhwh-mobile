@@ -85,6 +85,33 @@ final class MixedVideoUITests: XCTestCase {
         }
     }
 
+    private func checkLevels(_ app: XCUIApplication, _ view: XCUIElement) throws {
+        let button = app.buttons["Video volume"]
+        XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
+        let slider = app.sliders["Video volume level"]
+        XCTAssertFalse(slider.exists)
+        let initial = try XCTUnwrap(button.value as? String)
+        button.tap()
+        XCTAssertTrue(slider.waitForExistence(timeout: 2))
+        XCTAssertEqual(button.value as? String, initial, "Opening the slider muted the video")
+        let top = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))
+        let middle = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        top.press(forDuration: 0.1, thenDragTo: middle)
+        let reduced = try XCTUnwrap(button.value as? String)
+        XCTAssertNotEqual(reduced, initial)
+        button.tap()
+
+        func swipeUp(_ x: CGFloat) {
+            let start = view.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.68))
+            let end = view.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.26))
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
+        swipeUp(0.22)
+        XCTAssertEqual(button.value as? String, reduced, "Brightness changed the video volume")
+        swipeUp(0.78)
+        XCTAssertNotEqual(button.value as? String, reduced)
+    }
+
     func testUnmutedVideoMixesWithBackgroundAppAndHandsOff() throws {
         continueAfterFailure = false
         let probe = XCUIApplication(bundleIdentifier: "org.rootenterprise.yhwhmobile.testtone")
@@ -110,6 +137,7 @@ final class MixedVideoUITests: XCTestCase {
         let playing = app.descendants(matching: .any)["video-playing"].firstMatch
         XCTAssertTrue(playing.waitForExistence(timeout: 12), app.debugDescription)
         try checkSeekGestures(playing)
+        try checkLevels(app, playing)
         probe.activate()
         XCTAssertTrue(status.waitForExistence(timeout: 10), probe.debugDescription)
         let after = status.label.components(separatedBy: "|")
