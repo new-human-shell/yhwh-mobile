@@ -62,4 +62,11 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException:
+        import subprocess
+        from pathlib import Path
+        Path("mix-screen.png").write_bytes(subprocess.check_output(["adb","exec-out","screencap","-p"]))
+        Path("mix-ui.xml").write_text(sh("cat","/data/local/tmp/mix-ui.xml"))
+        raise

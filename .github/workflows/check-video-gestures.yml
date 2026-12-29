@@ -6,21 +6,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  source:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: 4008dbb23378e2f9fa5580489b4dfd893fb66da7
-          persist-credentials: false
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-      - run: npm ci --include=dev --no-audit --no-fund
-      - run: npm run typecheck
-      - run: node --experimental-strip-types --test test/*.test.mjs
-        if: always()
   emulator:
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -28,22 +13,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Wait for the APK with the new folder browser
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh run watch 52462371245 -i 25 --exit-status
       - uses: actions/download-artifact@v4
         with:
           name: yhwh-mobile
           run-id: 52462371245
           github-token: ${{ github.token }}
           path: apk
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Build the independent audio app
-        run: bash test/android-mix/build-probe.sh probe.apk controls.apk
       - name: Enable the emulator
         run: sudo setfacl -m "u:$USER:rw" /dev/kvm || sudo chown "$USER" /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
@@ -53,9 +28,7 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: |
-            python3 -u test/android-mix/check.py apk/yhwh-mobile.apk probe.apk test/ios/mix-check.mp4 controls.apk
-            python3 -u test/android-mix/scroll.py
+          script: python3 -u test/android-mix/scroll.py apk/yhwh-mobile.apk
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

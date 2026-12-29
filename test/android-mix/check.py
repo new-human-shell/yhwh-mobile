@@ -48,7 +48,7 @@ def tap(node):
 def find(pattern, click=False):
     def poll():
         nodes = screen()
-        if any("com.google.android.googlesdksetup" in n.get("text", "") for n in nodes):
+        if any("com.google.android.googlesdksetup" in n.get("text", "") or "Pixel Launcher" in n.get("text", "") for n in nodes):
             close = next((n for n in nodes if n.get("text", "").lower() == "close app"), None)
             if close is not None:
                 tap(close)
