@@ -6,6 +6,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isRootEntry, stageFile, type Entry } from './files';
+import { MediaTitle } from './media-title';
 import { colors, IconButton } from './ui';
 import { PhotoRotation } from './photo-rotation';
 import { ZoomablePhoto } from './zoomable-photo';
@@ -166,9 +167,8 @@ export function Gallery({ ref, images, initialId, wrapNames, onClose, onMore, on
     <GestureHandlerRootView style={[gallery.screen, { paddingLeft: left, paddingRight: right }]}>
       <View style={gallery.header}>
         <IconButton icon={ArrowLeft} label="Back from photos" onPress={close} />
-        <Text accessibilityRole="header" style={gallery.name} numberOfLines={wrapNames ? undefined : 1} ellipsizeMode="middle">
-          {selected?.name ?? 'Photos'}
-        </Text>
+        {selected ? <MediaTitle entry={selected} wrapName={wrapNames} />
+          : <Text accessibilityRole="header" style={gallery.name}>Photos</Text>}
         {saving ? <ActivityIndicator accessibilityLabel="Saving rotation" color={colors.lavender} /> :
           selected && canRotate(selected) && <IconButton icon={RotateCw} label="Rotate clockwise"
             active={!!turns} onPress={() => setTurns(rotation.rotate())} />}

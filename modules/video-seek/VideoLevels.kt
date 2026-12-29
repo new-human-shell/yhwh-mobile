@@ -44,10 +44,26 @@ internal class VideoLevels(
     rotation = -90f
     background = shade()
     setPadding(dp(16), 0, dp(16), 0)
+    // A fixed midpoint tick shows where ordinary volume ends.
     thumbTintList = ColorStateList.valueOf(Color.WHITE)
     progressTintList = thumbTintList
     progressBackgroundTintList = ColorStateList.valueOf(0x66FFFFFF)
-    max = 100
+    max = 200
+    visibility = View.GONE
+  }
+  private val unity = TextView(context).apply {
+    background = shade()
+    textSize = 11f
+    text = "100% ━"
+    setTextColor(Color.WHITE)
+    gravity = Gravity.CENTER
+    minWidth = dp(48)
+    minHeight = dp(40)
+    contentDescription = "Reset video volume to 100%"
+    setOnClickListener {
+      setVolume(1f)
+      scheduleDismiss()
+    }
     visibility = View.GONE
   }
   private val hint = TextView(context).apply {
@@ -58,7 +74,7 @@ internal class VideoLevels(
     visibility = View.GONE
   }
   private val clearHint = Runnable { hint.visibility = View.GONE }
-  private val dismiss = Runnable { slider.visibility = View.GONE }
+  private val dismiss = Runnable { slider.visibility = View.GONE; unity.visibility = View.GONE }
   private var tracking = false
   private var startX = 0f
   private var startY = 0f
@@ -79,6 +95,9 @@ internal class VideoLevels(
     })
     // Rotate the native control, including hit testing and its accessible range.
     surface.addView(slider, FrameLayout.LayoutParams(dp(156), dp(48), Gravity.TOP or Gravity.RIGHT))
+    surface.addView(unity, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.RIGHT).apply {
+      rightMargin = dp(60)
+    })
     surface.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
       val length = (surface.height - dp(120)).coerceIn(dp(80), dp(156))
       if (slider.layoutParams.width != length) {
@@ -87,6 +106,10 @@ internal class VideoLevels(
       val offset = (length - dp(48)) / 2f
       slider.translationX = offset - dp(12)
       slider.translationY = offset + dp(62)
+      unity.translationY = length / 2f + dp(62) - unity.measuredHeight / 2f
+    }
+    unity.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+      v.translationY = slider.layoutParams.width / 2f + dp(62) - v.measuredHeight / 2f
     }
     surface.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
     surface.addOnAttachStateChangeListener(this)
@@ -99,6 +122,8 @@ internal class VideoLevels(
       syncVolume()
       surface.showController()
       slider.visibility = if (slider.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+      unity.visibility = slider.visibility
+      if (slider.visibility == View.VISIBLE) show("Volume", volume())
       scheduleDismiss()
     }
     slider.setOnTouchListener { view, _ ->
@@ -131,24 +156,41 @@ internal class VideoLevels(
   }
 
   private fun show(label: String, value: Float) {
-    hint.text = "$label ${(value * 100).roundToInt()}%"
+    val boost = value > 1f
+    hint.setTextColor(if (boost) 0xFFFFC060.toInt() else Color.WHITE)
+    hint.text = "$label ${(value * 100).roundToInt()}%" + if (boost) " · Boost" else ""
     hint.visibility = View.VISIBLE
     surface.removeCallbacks(clearHint)
     surface.postDelayed(clearHint, 900)
   }
 
+  private fun volume(): Float {
+    val level = surface.player?.volume ?: 1f
+    val gain = owner.videoPlayer?.videoGain
+    return level * (gain?.takeIf { it.supported }?.multiplier ?: 1f)
+  }
+
   private fun syncVolume() {
-    val volume = surface.player?.volume ?: 1f
+    val volume = volume()
+    val color = ColorStateList.valueOf(if (volume > 1f) 0xFFFFC060.toInt() else Color.WHITE)
+    slider.progressTintList = color
+    slider.thumbTintList = color
     slider.progress = (volume * 100).roundToInt()
-    speaker.contentDescription = "Video volume ${slider.progress}%"
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+      speaker.stateDescription = "${slider.progress}%"
+      slider.stateDescription = speaker.stateDescription
+    }
     speaker.setImageResource(if (volume == 0f) android.R.drawable.ic_lock_silent_mode else android.R.drawable.ic_lock_silent_mode_off)
   }
 
   private fun setVolume(value: Float) {
     val player = surface.player ?: return
-    player.volume = value
+    val gain = owner.videoPlayer?.videoGain
+    val level = value.coerceIn(0f, if (gain?.supported == true) 2f else 1f)
+    gain?.multiplier = level.coerceAtLeast(1f)
+    player.volume = level.coerceAtMost(1f)
     syncVolume()
-    show("Volume", value)
+    show(if (value > level) "Boost unavailable · Volume" else "Volume", level)
   }
 
   // A cloud preview can belong to a Dialog, whose window differs from the Activity.
@@ -184,11 +226,12 @@ internal class VideoLevels(
       startLevel = if (light) {
         brightness().takeIf { it >= 0f }
           ?: (Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128) / 255f)
-      } else surface.player?.volume ?: 1f
+      } else volume()
     }
     if (vertical != true) return
-    val level = (startLevel + (startY - y) / (surface.height * 0.6f).coerceAtLeast(1f))
-      .coerceIn(if (light) 0.05f else 0f, 1f)
+    val range = if (light) 1f else 2f
+    val level = (startLevel + range * (startY - y) / (surface.height * 0.6f).coerceAtLeast(1f))
+      .coerceIn(0f, range)
     startLevel = level
     startY = y
     if (light) {

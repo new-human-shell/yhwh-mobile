@@ -51,3 +51,15 @@ insert(controller, '        self?.isFullscreen = false', `
           self.view.addGestureRecognizer(self.tapSeek)
         }
         #endif`);
+
+// Keep the gain with each ExoPlayer, across inline and fullscreen surfaces.
+copyFileSync(join(source, 'VideoGain.kt'), join(android, 'VideoGain.kt'));
+copyFileSync(join(source, 'VideoGain.m'), join(ios, 'VideoGain.m'));
+const videoPlayer = join(android, 'player', 'VideoPlayer.kt');
+const original = '  private var renderersFactory = DefaultRenderersFactory(context)';
+const withGain = '  internal val videoGain = expo.modules.video.VideoGain()\n  private var renderersFactory = expo.modules.video.VideoRenderers(context, videoGain)';
+const contents = readFileSync(videoPlayer, 'utf8');
+if (!contents.includes(withGain)) {
+  if (contents.split(original).length !== 2) throw new Error('Check the Expo Video audio renderer');
+  writeFileSync(videoPlayer, contents.replace(original, withGain));
+}

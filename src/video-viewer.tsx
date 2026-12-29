@@ -5,14 +5,15 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'reac
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isRootEntry, stageFile, type Entry } from './files';
+import { MediaTitle } from './media-title';
 import { colors, IconButton, RowAction, styles } from './ui';
 import { prepareMixedVideoAudio } from './video-audio';
-import { startMixedVideo } from './video-playback';
+import { startMixedVideo, videoButtonOptions } from './video-playback';
 
 type Playback = { pause: () => void };
 
 function Movie({ uri, ref }: { uri: string; ref: Ref<Playback> }) {
-  const player = useVideoPlayer(uri, startMixedVideo);
+  const player = useVideoPlayer(uri, startMixedVideo, videoButtonOptions);
   useImperativeHandle(ref, () => ({ pause: () => player.pause() }), [player]);
   const { isPlaying } = useEvent(player, 'playingChange', { isPlaying: player.playing });
   const { status, error } = useEvent(player, 'statusChange', { status: player.status });
@@ -53,7 +54,7 @@ export function VideoViewer({ entry, onClose, onSystemViewer }: {
   return <View style={onClose ? [viewer.screen, { paddingLeft: left, paddingRight: right }] : undefined}>
     {onClose && <View style={viewer.header}>
       <IconButton label="Back from video" icon={ArrowLeft} onPress={onClose} />
-      <Text accessibilityRole="header" numberOfLines={1} ellipsizeMode="middle" style={viewer.name}>{entry.name}</Text>
+      <MediaTitle entry={entry} />
     </View>}
     <View style={onClose ? viewer.playback : viewer.inline}>
       {error ? <Text accessibilityRole="alert" style={styles.message}>{error}</Text>
@@ -71,7 +72,6 @@ export function VideoViewer({ entry, onClose, onSystemViewer }: {
 const viewer = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.rail },
   header: { minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8 },
-  name: { flex: 1, fontSize: 17, fontWeight: '600', color: colors.text },
   playback: { flex: 1, justifyContent: 'center', backgroundColor: '#000' },
   inline: { height: 280, justifyContent: 'center', backgroundColor: '#000' },
 });

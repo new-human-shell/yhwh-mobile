@@ -12,6 +12,7 @@ from pathlib import Path
 APP = "org.rootenterprise.yhwhmobile"
 PROBE = "org.yhwh.mixprobe"
 VIDEO = "Mix sample.mp4"
+PHOTO = "Photo sample.png"
 
 
 def adb(*args, timeout=30):
@@ -45,7 +46,7 @@ def tap(node):
     sh("input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
 
 
-def find(pattern, click=False):
+def find(pattern, click=False, resource=None):
     def poll():
         nodes = screen()
         if any("com.google.android.googlesdksetup" in n.get("text", "") for n in nodes):
@@ -55,7 +56,7 @@ def find(pattern, click=False):
             return False
         for node in nodes:
             names = [node.get("text", ""), node.get("content-desc", "")]
-            if any(re.search(pattern, name, re.I) for name in names):
+            if (resource is None or node.get("resource-id") == resource) and any(re.search(pattern, name, re.I) for name in names):
                 if click:
                     tap(node)
                 return True
@@ -185,19 +186,21 @@ def check_levels(mode):
         sh("input", "swipe", str(round(x)), str(round(y1)), str(round(x)), str(round(y2)), "350")
 
     start, _ = volume_control()
-    assert start == 100, (mode, start)
-    drag(width * .74, height * .31, height * .58)
+    assert abs(start - 100) <= 1, (mode, start)
+    drag(width * .74, height * .31, height * .46)
     reduced, _ = volume_control()
     assert 0 < reduced < start, (mode, reduced)
-    drag(width * .74, height * .36, height * .21)
+    drag(width * .74, height * .36, height * .28)
     raised, _ = volume_control()
     assert reduced < raised < start, (mode, reduced, raised)
-    drag(width * .24, height * .30, height * .62)
+    for _ in range(2):
+        drag(width * .24, height * .25, height * .63)
     dim = window_brightness()
-    drag(width * .24, height * .37, height * .21)
+    for _ in range(2):
+        drag(width * .24, height * .63, height * .25)
     light = window_brightness()
     print(mode, 'window brightness', dim, light, flush=True)
-    assert dim != light, (dim, light)
+    assert any(float(v) == 0 for v in dim) and any(float(v) == 1 for v in light), (dim, light)
     assert before == sh("settings", "get", "system", "screen_brightness")
     same, (l, t, r, b) = volume_control()
     assert same == raised
@@ -207,10 +210,12 @@ def check_levels(mode):
     drag((l+r)//2, t+2, b-2)
     assert volume_control()[0] == 0
     drag((l+r)//2, b-2, t+2)
-    assert volume_control()[0] == 100
+    assert volume_control()[0] == 200
+    drag((l+r)//2, t+2, (t+b)//2)
+    assert abs(volume_control()[0] - 100) <= 1
     assert sh("cmd", "media_session", "volume", "--stream", "3", "--get").splitlines()[-1] == device_volume
     print(f"{mode}: right drag {start} to {reduced} to {raised}, left drag preserved volume, "
-          "speaker preserved level and slider reached 0 and 100, system settings unchanged", flush=True)
+          "speaker preserved level and slider reached 0, 200 and back to 100, system settings unchanged", flush=True)
 
 
 def native_position():
@@ -239,6 +244,44 @@ def check_paused_fullscreen():
         before = after
 
 
+def check_media_title(name):
+    label = "^" + re.escape(name) + "$"
+    find(label, click=True, resource="media-title")
+    find("^/storage/emulated/0/Download/" + re.escape(name) + "$", click=True, resource="media-title")
+    find(label, resource="media-title")
+
+
+def check_seek_buttons():
+    # Scrub the paused two-minute fixture using the actual bar bounds in either orientation.
+    def scrub(fraction):
+        result = use_player_control("timeline")
+        bar = re.search(r"timeline=(\d+) (\d+) (\d+) (\d+)", result)
+        assert bar, result
+        left, top, right, bottom = map(int, bar.groups())
+        sh("input", "tap", str(round(left + (right - left) * fraction)), str((top + bottom) // 2))
+        time.sleep(0.5)
+        return native_position()
+
+    def seek(control, description, expected):
+        button = use_player_control(control)
+        assert re.search(r"(?m)^INSTRUMENTATION_RESULT: text=5\s*$", button), button
+        assert "description=" + description + " 5 seconds" in button, button
+        after = native_position()
+        assert after == expected, f"{description} landed at {after}s, expected {expected}s"
+
+    middle = scrub(0.4)
+    assert 40 < middle < 55, middle
+    seek("exo_ffwd_with_amount", "Fast forward", middle + 5)
+    seek("exo_rew_with_amount", "Rewind", middle)
+    near_end = scrub(0.97)
+    assert 115 < near_end < 120, near_end
+    seek("exo_ffwd_with_amount", "Fast forward", 120)
+    near_start = scrub(0.03)
+    assert 0 < near_start < 5, near_start
+    seek("exo_rew_with_amount", "Rewind", 0)
+    print("Both native buttons show and seek 5s, stopping at the ends", flush=True)
+
+
 def main():
     assert sh("getprop", "ro.kernel.qemu") == "1"
     sh("am", "force-stop", "com.google.android.googlesdksetup")
@@ -247,6 +290,7 @@ def main():
     adb("install", sys.argv[4])
     sh("appops", "set", APP, "MANAGE_EXTERNAL_STORAGE", "allow")
     adb("push", sys.argv[3], "/sdcard/Download/" + VIDEO)
+    adb("push", str(Path(__file__).resolve().parents[2] / "assets" / "icon.png"), "/sdcard/Download/" + PHOTO)
 
     app_uid, probe_uid = uid(APP), uid(PROBE)
     assert app_uid != probe_uid
@@ -256,6 +300,9 @@ def main():
     sh("am", "start", "-W", "-n", APP + "/.MainActivity")
     find("device home|^Home directory$", click=True)
     find("^Download$", click=True)
+    find("^" + re.escape(PHOTO) + "$", click=True)
+    check_media_title(PHOTO)
+    find("^Back from photos$", click=True)
     initial_brightness = window_brightness()
     find("^" + re.escape(VIDEO) + "$", click=True)
 
@@ -268,6 +315,8 @@ def main():
     verify_background(expect(concurrent, "Concurrent playback stopped"))
     print("Two active media UIDs", app_uid, probe_uid, "with focus remaining in", PROBE, flush=True)
 
+    check_media_title(VIDEO)
+    verify_background(expect(concurrent, "Toggling the path interrupted playback"))
     check_levels("inline")
     verify_background(expect(concurrent, "Level changes interrupted mixed audio"))
     check_seek_gestures([(0.77, 3), (0.23, 2), (0.23, 8)])
@@ -280,6 +329,7 @@ def main():
     expect(lambda: not playing(sh("dumpsys", "audio"), app_uid), "The fullscreen movie did not pause")
     check_levels("fullscreen")
     check_paused_fullscreen()
+    check_seek_buttons()
     assert not playing(sh("dumpsys", "audio"), app_uid), "Seeking resumed a paused movie"
     use_player_control("exo_play_pause")
     expect(concurrent, "The fullscreen movie did not resume alongside background audio")

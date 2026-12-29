@@ -100,7 +100,15 @@ final class MixedVideoUITests: XCTestCase {
         XCTAssertEqual(button.value as? String, initial, "Opening the slider muted the video")
         let top = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))
         let middle = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        top.press(forDuration: 0.1, thenDragTo: middle)
+        middle.press(forDuration: 0.1, thenDragTo: top)
+        let boosted = try XCTUnwrap(button.value as? String)
+        XCTAssertGreaterThan(Int(boosted.dropLast()) ?? 0, 100)
+        let reset = app.buttons["Reset video volume to 100%"]
+        XCTAssertTrue(reset.exists)
+        reset.tap()
+        XCTAssertEqual(button.value as? String, "100%")
+        let lower = slider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        middle.press(forDuration: 0.1, thenDragTo: lower)
         let reduced = try XCTUnwrap(button.value as? String)
         XCTAssertNotEqual(reduced, initial)
         button.tap()
@@ -148,6 +156,14 @@ final class MixedVideoUITests: XCTestCase {
         do { try checkSeekGestures(playing) }
         catch { XCTFail("Seek gestures: \(error)") }
         continueAfterFailure = false
+        let title = app.buttons["media-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5), app.debugDescription)
+        XCTAssertEqual(title.label, "mix-check.mp4")
+        title.tap()
+        XCTAssertTrue(title.label.hasSuffix("/Documents/TestMovies/mix-check.mp4"), title.label)
+        title.tap()
+        XCTAssertEqual(title.label, "mix-check.mp4")
+        XCTAssertTrue(playing.exists)
         probe.activate()
         XCTAssertTrue(status.waitForExistence(timeout: 10), probe.debugDescription)
         let after = status.label.components(separatedBy: "|")

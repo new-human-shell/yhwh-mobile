@@ -4,8 +4,8 @@ import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.app.UiAutomation;
-import android.os.Bundle;
 import android.graphics.Rect;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 
@@ -37,12 +37,23 @@ public final class Controls extends Instrumentation {
         while (SystemClock.uptimeMillis() < deadline) {
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
             if (root != null) {
+                if ("timeline".equals(control)) {
+                    AccessibilityNodeInfo bar = visible(root, "exo_progress");
+                    if (bar != null) {
+                        Rect bounds = new Rect();
+                        bar.getBoundsInScreen(bounds);
+                        Bundle result = new Bundle();
+                        result.putString("timeline", bounds.flattenToString());
+                        finish(Activity.RESULT_OK, result);
+                        return;
+                    }
+                }
                 if ("volume".equals(control) || "slider".equals(control)) {
                     for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByText("Video volume")) {
                         String label = String.valueOf(node.getContentDescription());
                         boolean level = label.equals("Video volume level");
                         if (!node.isVisibleToUser() || level != "slider".equals(control)) continue;
-                        if (!level && !label.matches("Video volume [0-9]+%")) continue;
+                        if (!level && !label.equals("Video volume")) continue;
                         Rect bounds = new Rect();
                         node.getBoundsInScreen(bounds);
                         Bundle result = new Bundle();
@@ -50,7 +61,9 @@ public final class Controls extends Instrumentation {
                         if (level) {
                             result.putInt("volume", Math.round(node.getRangeInfo().getCurrent()));
                         } else {
-                            result.putInt("volume", Integer.parseInt(label.replaceAll("[^0-9]", "")));
+                            String value = String.valueOf(node.getStateDescription());
+                            if (!value.matches("[0-9]+%")) continue;
+                            result.putInt("volume", Integer.parseInt(value.replace("%", "")));
                         }
                         finish(Activity.RESULT_OK, result);
                         return;
@@ -75,7 +88,10 @@ public final class Controls extends Instrumentation {
                     button = visible(root, "exo_minimal_fullscreen");
                 }
                 if (button != null && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-                    finish(Activity.RESULT_OK, new Bundle());
+                    Bundle result = new Bundle();
+                    result.putString("text", String.valueOf(button.getText()));
+                    result.putString("description", String.valueOf(button.getContentDescription()));
+                    finish(Activity.RESULT_OK, result);
                     return;
                 }
                 if (SystemClock.uptimeMillis() >= retry) {

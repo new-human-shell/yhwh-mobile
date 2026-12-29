@@ -1,6 +1,37 @@
 #if os(iOS)
 import AVKit
 
+// The Expo Video pod doesn't expose a bridging header. VideoGain.m owns the
+// mixer and its real-time state. Only opaque pointers and scalars cross here.
+@_silgen_name("YHWHVideoGainCreate")
+private func createGain(_ item: UnsafeMutableRawPointer) -> UnsafeMutableRawPointer?
+@_silgen_name("YHWHVideoGainReady")
+private func gainReady(_ handle: UnsafeMutableRawPointer) -> Int32
+@_silgen_name("YHWHVideoGainSet")
+private func applyGain(_ handle: UnsafeMutableRawPointer, _ factor: Float)
+@_silgen_name("YHWHVideoGainDestroy")
+private func destroyGain(_ handle: UnsafeMutableRawPointer)
+
+private final class VideoGain {
+  private let handle: UnsafeMutableRawPointer
+  weak var item: AVPlayerItem?
+  private(set) var multiplier: Float = 1
+  var ready: Bool { gainReady(handle) != 0 }
+
+  init?(_ item: AVPlayerItem) {
+    guard let pointer = createGain(Unmanaged.passUnretained(item).toOpaque()) else { return nil }
+    self.item = item
+    handle = pointer
+  }
+
+  func set(_ value: Float) {
+    multiplier = ready ? min(2, max(1, value)) : 1
+    applyGain(handle, multiplier)
+  }
+
+  deinit { destroyGain(handle) }
+}
+
 // Keep AVKit's transport controls. Only the speaker and its open slider own
 // touches. The pan is on the player surface so taps and scrubbing still work.
 @MainActor
@@ -9,9 +40,14 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
   private let speaker = UIButton(type: .custom)
   private let slider = UISlider()
   private let readout = UILabel()
+  private let normalMark = UIButton(type: .custom)
+  private var gain: VideoGain?
   private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(drag(_:)))
   private var playerObserver: NSKeyValueObservation?
   private var muteObserver: NSKeyValueObservation?
+  private var itemObserver: NSKeyValueObservation?
+  private var statusObserver: NSKeyValueObservation?
+  private var volumeObserver: NSKeyValueObservation?
   private var draggingBrightness = false
   private var initialLevel: CGFloat = 0
   private weak var adjustedScreen: UIScreen?
@@ -40,6 +76,14 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
     slider.addTarget(self, action: #selector(changeVolume), for: .valueChanged)
     slider.addTarget(self, action: #selector(scheduleHide), for: [.touchUpInside, .touchUpOutside, .touchCancel])
     slider.isHidden = true
+    normalMark.setTitle("100% ━", for: .normal)
+    normalMark.titleLabel?.font = .monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+    normalMark.setTitleColor(.white, for: .normal)
+    normalMark.backgroundColor = shade
+    normalMark.layer.cornerRadius = 14
+    normalMark.accessibilityLabel = "Reset video volume to 100%"
+    normalMark.addTarget(self, action: #selector(resetVolume), for: .touchUpInside)
+    normalMark.isHidden = true
     readout.textAlignment = .center
     readout.textColor = .white
     readout.font = .monospacedDigitSystemFont(ofSize: 16, weight: .medium)
@@ -48,6 +92,7 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
     readout.clipsToBounds = true
     readout.isHidden = true
     addSubview(speaker)
+    addSubview(normalMark)
     addSubview(slider)
     addSubview(readout)
     NotificationCenter.default.addObserver(self, selector: #selector(restoreBrightness),
@@ -71,18 +116,42 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
   }
 
   private func watchPlayer() {
-    refreshVolume()
+    itemObserver = movie?.player?.observe(\.currentItem, options: [.new]) { [weak self] _, _ in
+      DispatchQueue.main.async { self?.watchItem() }
+    }
+    watchItem()
+    volumeObserver = movie?.player?.observe(\.volume, options: [.new]) { [weak self] _, _ in
+      DispatchQueue.main.async { self?.refreshVolume() }
+    }
     muteObserver = movie?.player?.observe(\.isMuted, options: [.old, .new]) { [weak self] player, change in
       // Expo reapplies the initial mute setting at startup. Keep the movie
       // clear for seek and volume gestures until a real mute change occurs.
       guard let old = change.oldValue, let new = change.newValue, old != new else { return }
       DispatchQueue.main.async { [weak player] in
         guard let self, let player, self.movie?.player === player, self.window != nil else { return }
-        self.refreshVolume()
         self.slider.isHidden = false
+        self.refreshVolume()
+        self.showVolume()
         self.scheduleHide()
       }
     }
+  }
+
+  private func watchItem() {
+    let item = movie?.player?.currentItem
+    if gain?.item !== item || item == nil {
+      gain = nil
+      restoreBrightness()
+    }
+    statusObserver = item?.observe(\.status, options: [.initial, .new]) { [weak self] _, _ in
+      DispatchQueue.main.async {
+        guard let self, let current = self.movie?.player?.currentItem,
+              current.status == .readyToPlay, self.gain == nil else { return }
+        self.gain = VideoGain(current)
+        self.refreshVolume()
+      }
+    }
+    refreshVolume()
   }
 
   override func layoutSubviews() {
@@ -92,11 +161,15 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
     speaker.frame = CGRect(x: x - 22, y: area.midY - 22, width: 44, height: 44)
     slider.bounds.size = CGSize(width: min(186, max(88, area.height - 96)), height: 44)
     slider.center = CGPoint(x: x - 50, y: area.midY)
-    readout.frame = CGRect(x: area.midX - 52, y: area.midY - 20, width: 104, height: 40)
+    normalMark.frame = CGRect(x: slider.frame.minX - 54, y: area.midY - 22, width: 54, height: 44)
+    let edge = normalMark.isHidden ? slider.frame.minX : normalMark.frame.minX
+    let center = slider.isHidden ? area.midX : max(area.minX + 52, min(area.midX, edge - 60))
+    readout.frame = CGRect(x: center - 52, y: area.midY - 20, width: 104, height: 40)
   }
 
   override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-    (speaker.alpha > 0 && speaker.frame.contains(point)) || (!slider.isHidden && slider.frame.contains(point))
+    (speaker.alpha > 0 && speaker.frame.contains(point)) || (!slider.isHidden && slider.frame.contains(point)) ||
+      (!normalMark.isHidden && normalMark.frame.contains(point))
   }
 
   override func didMoveToWindow() {
@@ -118,31 +191,57 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
 
   private var volume: Float {
     guard let player = movie?.player, !player.isMuted else { return 0 }
-    return player.volume
+    return player.volume * (activeGain?.multiplier ?? 1)
+  }
+
+  private var activeGain: VideoGain? {
+    guard let gain, gain.item === movie?.player?.currentItem, gain.ready else { return nil }
+    return gain
+  }
+
+  private func showVolume() {
+    readout.text = "♪  \(Int((volume * 100).rounded()))%"
+    readout.textColor = volume > 1 ? .systemOrange : .white
+    readout.isHidden = false
+    setNeedsLayout()
   }
 
   private func refreshVolume() {
     let value = volume
+    // Don't advertise amplification until a supported PCM tap is running.
+    slider.maximumValue = activeGain == nil ? 1 : 2
+    normalMark.isHidden = slider.isHidden || slider.maximumValue == 1
+    speaker.tintColor = value > 1 ? .systemOrange : .white
+    slider.minimumTrackTintColor = speaker.tintColor
     let icon = value == 0 ? "speaker.slash.fill" : (value < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.3.fill")
     speaker.setImage(UIImage(systemName: icon), for: .normal)
     speaker.accessibilityValue = "\(Int((value * 100).rounded()))%"
+    slider.accessibilityValue = speaker.accessibilityValue
     if !slider.isTracking { slider.value = value }
   }
 
   @objc private func toggleVolume() {
-    refreshVolume()
     slider.isHidden.toggle()
+    refreshVolume()
+    if !slider.isHidden { showVolume() }
     scheduleHide()
+  }
+
+  @objc private func resetVolume() {
+    slider.value = 1
+    changeVolume()
   }
 
   @objc private func changeVolume() {
     setVolume(slider.value)
+    showVolume()
     scheduleHide()
   }
 
   private func setVolume(_ value: Float) {
     guard let player = movie?.player else { return }
-    player.volume = value
+    gain?.set(value)
+    player.volume = min(1, max(0, value))
     if player.isMuted && value > 0 { player.isMuted = false }
     refreshVolume()
   }
@@ -169,7 +268,10 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
 
   @objc private func hideLevels() {
     if slider.isTracking || pan.state == .changed { return }
-    if !UIAccessibility.isVoiceOverRunning { slider.isHidden = true }
+    if !UIAccessibility.isVoiceOverRunning {
+      slider.isHidden = true
+      normalMark.isHidden = true
+    }
     readout.isHidden = true
   }
 
@@ -211,12 +313,17 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
       draggingBrightness = gesture.location(in: self).x - delta.x < bounds.midX
       initialLevel = draggingBrightness ? screen.brightness : CGFloat(volume)
       slider.isHidden = true
+      normalMark.isHidden = true
+      setNeedsLayout()
     case .changed: break
     default:
       scheduleHide()
       return
     }
-    let level = min(1, max(draggingBrightness ? 0.01 : 0, initialLevel - delta.y / max(1, bounds.height * 0.65)))
+    let limit: CGFloat = draggingBrightness || activeGain == nil ? 1 : 2
+    let level = min(limit, max(0, initialLevel - limit * delta.y / max(1, bounds.height * 0.65)))
+    initialLevel = level
+    gesture.setTranslation(.zero, in: self)
     if draggingBrightness {
       if adjustedScreen == nil {
         adjustedScreen = screen
@@ -224,12 +331,13 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
       }
       screen.brightness = level
       appliedBrightness = screen.brightness
+      readout.text = "☀  \(Int((appliedBrightness * 100).rounded()))%"
+      readout.textColor = .white
+      readout.isHidden = false
     } else {
       setVolume(Float(level))
+      showVolume()
     }
-    let icon = draggingBrightness ? "☀" : "♪"
-    readout.text = "\(icon)  \(Int((level * 100).rounded()))%"
-    readout.isHidden = false
   }
 }
 #endif

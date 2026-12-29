@@ -1,8 +1,10 @@
 import {
   entryRoot, isImage, listEntries, openDevicePath, resolveEntry, resolveFolderPath, stageFile, type Entry,
 } from './files';
+import { entryPath } from './entry-path';
 import type { ImageEnvironment } from '../modules/yhwh-storage-access/src/YhwhStorageAccessModule';
 
+export { entryPath };
 export type { ImageEnvironment };
 export type ImageLocation = {
   cwd?: Entry;
@@ -15,11 +17,6 @@ type SearchLocation = { path: string; recursive: boolean };
 
 const list = (value: string | undefined) => value?.split(':').filter(Boolean) ?? [];
 const join = (root: string, name: string) => root.replace(/\/$/, '') + '/' + name;
-
-export function entryPath(entry: Entry | null | undefined): string | undefined {
-  const match = /^(?:file|yhwh-root):\/\/(\/.*)$/.exec(entry?.uri ?? '');
-  return match ? decodeURIComponent(match[1]) : undefined;
-}
 
 function expandPath(path: string, { cwd, home }: ImageLocation): string {
   const cwdPath = entryPath(cwd);

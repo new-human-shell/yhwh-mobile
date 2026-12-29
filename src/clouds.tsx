@@ -1,5 +1,6 @@
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
+import { MediaTitle } from './media-title';
 import { VideoViewer } from './video-viewer';
 import {
   ArrowLeft, ChevronLeft, ChevronRight, Cloud as CloudIcon, ExternalLink, FileText, Folder, FolderOpen, FolderSync, Globe,
@@ -310,7 +311,9 @@ export function Clouds({ clouds, current, selected, picked, choose, update, open
         secureTextEntry onChangeText={setPassword} onSubmitEditing={connect} />
       <RowAction icon={CloudIcon} label="Connect" detail="Saved securely on this device" onPress={connect} />
     </View> : active ? <>
-      <Text selectable style={styles.message}>{name(active)}{preview?.path ?? path}</Text>
+      {preview && (isVideo(preview.file) || isImage(preview.file))
+        ? <MediaTitle key={preview.file.id} entry={preview.file} remotePath={decodeURIComponent(active.url) + preview.path} />
+        : <Text selectable style={styles.message}>{name(active)}{preview?.path ?? path}</Text>}
       {preview ? <>
         {preview.text !== undefined ? <Text selectable style={{ color: colors.text, lineHeight: 22 }}>{preview.text}</Text>
           : preview.mime === 'application/pdf' ? <PdfReader file={preview.file} />
