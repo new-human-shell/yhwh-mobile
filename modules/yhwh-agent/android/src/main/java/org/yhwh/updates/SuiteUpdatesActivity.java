@@ -12,6 +12,11 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
+import android.view.Gravity;
+import android.view.WindowInsets;
+import android.widget.ImageButton;
+import android.widget.ImageView;
+import app.optagent.R;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
@@ -38,20 +43,52 @@ public final class SuiteUpdatesActivity extends Activity {
     private boolean initialCheck = true;
     private boolean rendering;
 
+    private int dp(int size) {
+        return Math.round(size * getResources().getDisplayMetrics().density);
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setTitle("YHWH app updates");
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        if (Build.VERSION.SDK_INT >= 35) {
+            screen.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+        }
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setPadding(dp(16), dp(10), dp(16), dp(6));
+        screen.addView(heading);
+        ImageButton back = new ImageButton(this);
+        back.setImageResource(R.drawable.updates_back);
+        back.setBackgroundResource(R.drawable.updates_back_button);
+        back.setScaleType(ImageView.ScaleType.CENTER);
+        back.setPadding(0, 0, 0, 0);
+        back.setContentDescription("Back");
+        if (Build.VERSION.SDK_INT >= 26) back.setTooltipText("Back");
+        back.setOnClickListener(v -> finish());
+        LinearLayout.LayoutParams target = new LinearLayout.LayoutParams(dp(52), dp(52));
+        target.setMarginEnd(dp(14));
+        heading.addView(back, target);
+        TextView title = new TextView(this);
+        title.setText("App updates");
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.addView(title);
+
         ScrollView scroll = new ScrollView(this);
+        screen.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
-        int gap = Math.round(20 * getResources().getDisplayMetrics().density);
-        column.setPadding(gap, gap, gap, gap);
+        int gap = dp(20);
+        column.setPadding(gap, 0, gap, gap);
         scroll.addView(column);
-        TextView title = new TextView(this);
-        title.setText("YHWH app updates");
-        title.setTextSize(26);
-        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        column.addView(title);
         status = new TextView(this);
         status.setTextSize(17);
         status.setPadding(0, gap, 0, gap);
@@ -85,7 +122,7 @@ public final class SuiteUpdatesActivity extends Activity {
         TextView details = new TextView(this);
         details.setText("Checks twice a day on an unmetered connection. Automatic downloads never install apps.");
         column.addView(details);
-        setContentView(scroll);
+        setContentView(screen);
         render();
     }
     @Override protected void onResume() {
