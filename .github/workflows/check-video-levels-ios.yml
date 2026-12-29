@@ -1,0 +1,59 @@
+name: Check iPhone video gestures with a second app playing audio
+on:
+  push:
+    branches: [checks/video-levels-1.10.8]
+permissions:
+  contents: read
+jobs:
+  playback:
+    name: Verify gestures and audio in the iPhone simulator
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --include=dev --no-audit --no-fund
+      - run: npm run typecheck && node --experimental-strip-types --test test/*.test.mjs
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            ~/.cocoapods/repos/trunk
+          key: ios-pods-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json', 'modules/**/*.podspec') }}
+      - run: npx expo prebuild --platform ios
+      - name: Add the simulator UI test to the generated Expo project
+        run: |
+          if ruby -rxcodeproj -e exit 2>/dev/null; then
+            ruby test/ios/add-ui-test.rb
+          else
+            ruby_path="$(brew --prefix ruby)/bin/ruby"
+            GEM_PATH="$(brew --prefix cocoapods)/libexec:$("$ruby_path" -e 'puts Gem.path.join(":")')" "$ruby_path" test/ios/add-ui-test.rb
+          fi
+      - name: Test video controls, background audio and system viewer
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print(next(d["udid"] for arr in json.load(sys.stdin)["devices"].values() for d in arr if "iPhone" in d["name"]))')
+          workspace=$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)
+          args=(-workspace "$workspace" -scheme "$(basename "$workspace" .xcworkspace)" -configuration Release -destination "platform=iOS Simulator,id=$device" -derivedDataPath build/sim -parallel-testing-enabled NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" COMPILER_INDEX_STORE_ENABLE=NO)
+          xcodebuild -quiet "${args[@]}" build-for-testing
+          xcrun simctl boot "$device" || xcrun simctl bootstatus "$device" -b
+          xcrun simctl bootstatus "$device" -b
+          apps=build/sim/Build/Products/Release-iphonesimulator
+          xcrun simctl install "$device" "$apps/MixProbe.app"
+          if ! xcodebuild -quiet "${args[@]}" -resultBundlePath build/WorkshopTests -only-testing:WorkshopUITests/MixedVideoUITests test-without-building; then
+            xcrun xcresulttool get test-results summary --path build/WorkshopTests.xcresult
+            exit 1
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: simulator-test-result
+          path: build/WorkshopTests.xcresult
+          if-no-files-found: ignore
