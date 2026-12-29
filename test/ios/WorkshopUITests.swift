@@ -87,9 +87,13 @@ final class MixedVideoUITests: XCTestCase {
 
     private func checkLevels(_ app: XCUIApplication, _ view: XCUIElement) throws {
         let button = app.buttons["Video volume"]
+        if !button.exists {
+            // Restore controls if the simulator took longer than the fade delay.
+            view.coordinate(withNormalizedOffset: CGVector(dx: 0.50, dy: 0.30)).tap()
+        }
         XCTAssertTrue(button.waitForExistence(timeout: 5), app.debugDescription)
         let slider = app.sliders["Video volume level"]
-        XCTAssertFalse(slider.exists)
+        XCTAssertFalse(slider.exists, "Slider opened without a tap and can intercept seek gestures")
         let initial = try XCTUnwrap(button.value as? String)
         button.tap()
         XCTAssertTrue(slider.waitForExistence(timeout: 2))
@@ -136,8 +140,14 @@ final class MixedVideoUITests: XCTestCase {
         movie.tap()
         let playing = app.descendants(matching: .any)["video-playing"].firstMatch
         XCTAssertTrue(playing.waitForExistence(timeout: 12), app.debugDescription)
-        try checkSeekGestures(playing)
-        try checkLevels(app, playing)
+        // Test the slider immediately, before a seek can hide a startup overlay.
+        // Report independent seek, slider and background audio failures together.
+        continueAfterFailure = true
+        do { try checkLevels(app, playing) }
+        catch { XCTFail("Volume controls: \(error)") }
+        do { try checkSeekGestures(playing) }
+        catch { XCTFail("Seek gestures: \(error)") }
+        continueAfterFailure = false
         probe.activate()
         XCTAssertTrue(status.waitForExistence(timeout: 10), probe.debugDescription)
         let after = status.label.components(separatedBy: "|")

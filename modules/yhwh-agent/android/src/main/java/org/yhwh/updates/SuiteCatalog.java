@@ -12,6 +12,7 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -76,11 +77,12 @@ final class SuiteCatalog {
     static final class Report {
         final List<Release> available = new ArrayList<>();
         int installed;
+        final List<String> blocked = new ArrayList<>();
         String summary() {
-            if (available.isEmpty()) return installed == 1 ? "1 installed app is up to date." : installed + " installed apps are up to date.";
-            List<String> names = new ArrayList<>();
-            for (Release r : available) names.add(r.app.label + " " + r.name);
-            return "Updates available\n" + android.text.TextUtils.join("\n", names);
+            String reason = blocked.isEmpty() ? "" : " Different signing certificate: "
+                    + android.text.TextUtils.join(", ", blocked) + ".";
+            if (available.isEmpty()) return "No updates available for your installed apps." + reason;
+            return available.size() + (available.size() == 1 ? " update available." : " updates available.") + reason;
         }
     }
     private SuiteCatalog() {}
@@ -144,8 +146,10 @@ final class SuiteCatalog {
             try { installed = pm.getPackageInfo(r.app.pkg,signatureFlags()); }
             catch (PackageManager.NameNotFoundException absent) { continue; }
             result.installed++;
-            if (!signedBy(installed,r.app.certificate))
-                throw new IOException(r.app.label + " is signed by a different publisher.");
+            if (!signedBy(installed,r.app.certificate)) {
+                result.blocked.add(r.app.label);
+                continue;
+            }
             if (version(installed) < r.version) result.available.add(r);
         }
         return result;
@@ -166,25 +170,52 @@ final class SuiteCatalog {
             if (fingerprint.equals(hex(digest().digest(sig.toByteArray())))) return true;
         return false;
     }
-    static boolean fetch(Context context, Release r, File dest) throws Exception {
-        HttpsURLConnection c = connect(BASE + r.app.filename);
-        MessageDigest sha = digest();
-        try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(dest)) {
-            copy(in,out,sha,APK_LIMIT);
-        } finally { c.disconnect(); }
-        if (!r.hash.equals(hex(sha.digest()))) throw new IOException(r.app.label + " changed during download. Check again.");
-        PackageManager pm = context.getPackageManager();
-        PackageInfo archive = pm.getPackageArchiveInfo(dest.getAbsolutePath(),signatureFlags());
-        if (archive == null || !r.app.pkg.equals(archive.packageName) || version(archive) != r.version
-                || !r.name.equals(archive.versionName) || !signedBy(archive,r.app.certificate))
-            throw new IOException(r.app.label + " failed the package, version or publisher check.");
-        // Removing or independently updating an app while its APK downloads must not reinstall it.
-        try {
-            PackageInfo installed=pm.getPackageInfo(r.app.pkg,signatureFlags());
-            if (!signedBy(installed,r.app.certificate)) throw new IOException("Installed publisher changed.");
-            return version(installed) < r.version;
-        } catch (PackageManager.NameNotFoundException removed) { return false; }
+    static File prepare(Context context, Release r) throws Exception {
+        File dest = new File(context.getCacheDir(), "suite-" + r.app.filename);
+        if (!matches(dest, r.hash)) {
+            File temp = new File(context.getCacheDir(), "suite-download.apk");
+            HttpsURLConnection connection = connect(BASE + r.app.filename);
+            MessageDigest sha = digest();
+            try {
+                try (InputStream in = connection.getInputStream();
+                        OutputStream out = new FileOutputStream(temp)) {
+                    copy(in, out, sha, APK_LIMIT);
+                }
+                if (!r.hash.equals(hex(sha.digest())))
+                    throw new IOException(r.app.label + " changed during download. Check again.");
+                verifyArchive(context, r, temp);
+                if (!temp.renameTo(dest)) throw new IOException("Cannot save the verified update.");
+            } finally {
+                connection.disconnect();
+                temp.delete();
+            }
+        } else {
+            verifyArchive(context, r, dest);
+        }
+        return dest;
     }
+
+    private static boolean matches(File file, String expected) throws IOException {
+        if (!file.isFile()) return false;
+        MessageDigest sha = digest();
+        try (FileInputStream in = new FileInputStream(file)) {
+            copy(in, null, sha, APK_LIMIT);
+        }
+        return expected.equals(hex(sha.digest()));
+    }
+
+    private static void verifyArchive(Context c, Release r, File apk) throws IOException {
+        PackageInfo archive =
+                c.getPackageManager()
+                        .getPackageArchiveInfo(apk.getAbsolutePath(), signatureFlags());
+        if (archive == null
+                || !r.app.pkg.equals(archive.packageName)
+                || version(archive) != r.version
+                || !java.util.Objects.equals(r.name, archive.versionName)
+                || !signedBy(archive, r.app.certificate))
+            throw new IOException(r.app.label + " failed the package, version or publisher check.");
+    }
+
     static void copy(InputStream in,OutputStream out,MessageDigest sha,long limit) throws IOException {
         byte[] buffer = new byte[65536];
         long size = 0;
@@ -194,7 +225,7 @@ final class SuiteCatalog {
             size += n;
             if (size > limit) throw new IOException("Download exceeded the size limit.");
             if (sha != null) sha.update(buffer,0,n);
-            out.write(buffer,0,n);
+            if (out != null) out.write(buffer,0,n);
         }
     }
     private static MessageDigest digest() {

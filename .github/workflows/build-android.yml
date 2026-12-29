@@ -64,6 +64,11 @@ jobs:
           "$tools/aapt" dump badging yhwh-mobile.apk | grep -E "^(package|native-code):"
           "$tools/aapt" dump badging yhwh-mobile.apk > "$RUNNER_TEMP/badging"
           grep -F "package: name='org.rootenterprise.yhwhmobile'" "$RUNNER_TEMP/badging"
+          if grep -F 'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION' "$RUNNER_TEMP/badging"; then
+            echo 'App installs must require user approval.' >&2
+            exit 1
+          fi
+          echo 'Verified the APK does not request unattended update permission.'
           grep -Fx "application-label:'YHWH Mobile'" "$RUNNER_TEMP/badging"
           bash test/android-release.sh yhwh-mobile.apk "$tools/dexdump"
           sha256sum yhwh-mobile.apk
@@ -102,7 +107,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: python3 -u test/android-mix/check.py apk/yhwh-mobile.apk probe.apk test/ios/mix-check.mp4 controls.apk
+          script: |
+            python3 -u test/android-mix/check.py apk/yhwh-mobile.apk probe.apk test/ios/mix-check.mp4 controls.apk
+            python3 -u test/android-mix/scroll.py
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

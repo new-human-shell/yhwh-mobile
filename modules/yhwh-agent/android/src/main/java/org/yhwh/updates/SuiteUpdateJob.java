@@ -31,14 +31,14 @@ public final class SuiteUpdateJob extends JobService {
         if (Build.VERSION.SDK_INT >= 26) builder.setRequiresBatteryNotLow(true);
         boolean scheduled = scheduler.schedule(builder.build()) == JobScheduler.RESULT_SUCCESS;
         SuiteInstaller.prefs(c).edit().putBoolean("automatic",scheduled).commit();
-        if (!scheduled) SuiteInstaller.message(c,"Android could not schedule automatic updates. Try again.");
+        if (!scheduled) SuiteInstaller.message(c,"Android could not schedule automatic downloads. Try again.");
         return scheduled;
     }
     @Override public boolean onStartJob(JobParameters params) {
-        if (!enabled(this) || !SuiteInstaller.allowed(this)) return false;
+        if (!enabled(this)) return false;
         AtomicBoolean current = new AtomicBoolean(true);
         running = current;
-        SuiteInstaller.check(this,true,() -> current.get() && enabled(this),() -> {
+        SuiteInstaller.download(this,() -> current.get() && enabled(this),() -> {
             if (current.getAndSet(false)) jobFinished(params,false);
         });
         return true;

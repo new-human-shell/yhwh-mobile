@@ -72,9 +72,12 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
 
   private func watchPlayer() {
     refreshVolume()
-    muteObserver = movie?.player?.observe(\.isMuted, options: [.new]) { [weak self] _, _ in
-      DispatchQueue.main.async {
-        guard let self, self.window != nil else { return }
+    muteObserver = movie?.player?.observe(\.isMuted, options: [.old, .new]) { [weak self] player, change in
+      // Expo reapplies the initial mute setting at startup. Keep the movie
+      // clear for seek and volume gestures until a real mute change occurs.
+      guard let old = change.oldValue, let new = change.newValue, old != new else { return }
+      DispatchQueue.main.async { [weak player] in
+        guard let self, let player, self.movie?.player === player, self.window != nil else { return }
         self.refreshVolume()
         self.slider.isHidden = false
         self.scheduleHide()
