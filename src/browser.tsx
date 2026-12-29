@@ -94,13 +94,12 @@ export function FileList({ entries, list, folderId, scrollKey, folderScroll, loa
   const renamingId = rename?.entry.id;
   const [initialY] = useState(() => scrollKey && !renamingId ? folderScroll.read(scrollKey) : 0);
   const [restore] = useState(() => new ScrollRestore(initialY));
-  useLayoutEffect(() => { console.warn('DIR mount',scrollKey,initialY); }, [scrollKey,initialY]);
+  const [startOffset] = useState(() => initialY ? { x: 0, y: initialY } : undefined);
   const viewport = useRef(0);
   const content = useRef(0);
   function restorePosition() {
     if (loading || renamingId || !entries.length || !listRef.current) return;
     const offset = restore.request(viewport.current, content.current);
-    console.warn('DIR size', scrollKey, viewport.current, content.current, offset);
     if (offset !== undefined) listRef.current.scrollToOffset({ offset, animated: false });
   }
   // Keep the new row in view during editing. The current sort order applies
@@ -175,12 +174,18 @@ export function FileList({ entries, list, folderId, scrollKey, folderScroll, loa
       <Text style={styles.message}>{error || empty}</Text>,
   };
 
+  // A native list created with empty data clamps its initial scroll to zero.
+  // Mount a returning folder only when the first real rows can be measured.
+  if (initialY && loading && !entries.length)
+    return <ActivityIndicator color={colors.lavender} style={{ padding: 24 }} />;
+
   if (onReorder) {
     return <DragList {...common} onMove={onReorder} refreshing={loading} onRefresh={onRefresh} />;
   }
 
   return <PullToRefresh key={`${list}:${folderId ?? ''}:${columns}`} loading={loading} onRefresh={onRefresh}>
     {scroll => <FlatList {...common} {...scroll} ref={listRef} numColumns={columns}
+      contentOffset={startOffset}
       initialNumToRender={initialY ? Math.min(72, Math.ceil(initialY / 67) + 16) : 10}
       maxToRenderPerBatch={initialY ? 32 : 10}
       onLayout={event => { viewport.current = event.nativeEvent.layout.height; restorePosition(); }}
@@ -190,7 +195,6 @@ export function FileList({ entries, list, folderId, scrollKey, folderScroll, loa
       onScroll={event => {
         scroll.onScroll?.(event);
         const y = event.nativeEvent.contentOffset.y;
-        console.warn('DIR move',scrollKey,y,loading,entries.length);
         if (scrollKey && !loading && !renamingId && entries.length && restore.moved(y)) folderScroll.save(scrollKey, y);
       }} />}
   </PullToRefresh>;
