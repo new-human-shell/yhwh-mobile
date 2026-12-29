@@ -1594,7 +1594,7 @@ let requestedBase=null;
 function confirmTool(title){
   const note=E('div',title+' saved. Undo in My snippets.');
   note.setAttribute('role','status');
-  Object.assign(note.style,{position:'fixed',bottom:'16px',left:'5%',right:'5%',background:'#172e32',color:'#fff',padding:'12px',borderRadius:'12px',textAlign:'center',pointerEvents:'none',zIndex:2147483646});
+  Object.assign(note.style,{position:'fixed',bottom:'16px',left:'5%',right:'5%',background:'var(--agent-panel,#172e32)',color:'var(--agent-text,#fff)',padding:'12px',borderRadius:'12px',textAlign:'center',pointerEvents:'none',zIndex:2147483646});
   document.body.append(note);
   setTimeout(()=>note.remove(),3600);
 }

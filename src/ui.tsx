@@ -17,19 +17,8 @@ function frame(p:Part):ViewStyle {
   return style;
 }
 
-export const colors = {
-  background: '#1b1b20',
-  rail: '#17171c',
-  panel: '#24232a',
-  raised: '#2b2932',
-  line: '#37343e',
-  text: '#eae7ef',
-  muted: '#aaa6b5',
-  lavender: '#c5b3f3',
-  selected: '#3b304f',
-  gold: '#d8bc86',
-  danger: '#f0a7a7',
-};
+import { colors } from './theme';
+export { colors } from './theme';
 
 export function IconButton({ icon: Icon, label, onPress, disabled, active, style }: {
   icon: LucideIcon;

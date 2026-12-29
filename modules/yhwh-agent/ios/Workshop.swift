@@ -58,6 +58,8 @@ private final class FeatureDocument: NSObject, WKURLSchemeHandler, WKNavigationD
 
 final class WorkshopController: UIViewController, WKNavigationDelegate, WKScriptMessageHandlerWithReply, UIDocumentPickerDelegate, QLPreviewControllerDataSource {
     private let appName: String
+    private let theme: String
+    private let palette: [String:String]
     private let folder: URL
     private let onDismiss: ()->Void
     private var web: WKWebView!
@@ -85,9 +87,12 @@ final class WorkshopController: UIViewController, WKNavigationDelegate, WKScript
         var values=(UserDefaults.standard.data(forKey:"workshop.settings").flatMap{try? JSONSerialization.jsonObject(with:$0) as? [String:Any]}) ?? [:]
         values["connected"]=UserDefaults.standard.bool(forKey:"workshop.connected"); return values
     }
-    init(name: String, folder: URL, surfaces: [[String:Any]]? = nil, onDismiss: @escaping ()->Void) {
+    init(name: String, folder: URL, surfaces: [[String:Any]]? = nil, theme: String = "{}", onDismiss: @escaping ()->Void) {
+        self.theme=theme
+        self.palette=(try? JSONSerialization.jsonObject(with:Data(theme.utf8)) as? [String:String]) ?? [:]
         self.appName=name; self.folder=folder; self.surfaces=surfaces; self.onDismiss=onDismiss
         super.init(nibName:nil,bundle:nil); modalPresentationStyle = .fullScreen
+        if let mode=palette["mode"] { overrideUserInterfaceStyle = mode == "dark" ? .dark : .light }
     }
     required init?(coder: NSCoder) { fatalError() }
     private func event(_ name: String,_ detail: [String:Any]) {
@@ -95,11 +100,14 @@ final class WorkshopController: UIViewController, WKNavigationDelegate, WKScript
     }
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = .systemBackground
+        if let hex=palette["background"], hex.count==7, hex.hasPrefix("#"), let rgb=UInt32(hex.dropFirst(),radix:16) {
+            view.backgroundColor=UIColor(red:CGFloat((rgb >> 16) & 255)/255,green:CGFloat((rgb >> 8) & 255)/255,blue:CGFloat(rgb & 255)/255,alpha:1)
+        } else { view.backgroundColor = .systemBackground }
         let config=WKWebViewConfiguration()
         config.setURLSchemeHandler(BundledPages("agent",folder),forURLScheme:"yhwhapp")
         let ctrl=config.userContentController
         ctrl.addScriptMessageHandler(WeakReceiver(self),contentWorld:.page,name:"workshop")
+        let themeJSON=String(decoding:try! JSONEncoder().encode(theme),as:UTF8.self)
         let nameJSON=String(decoding:try! JSONEncoder().encode(appName),as:UTF8.self)
         let catalog=String(decoding:(try? JSONSerialization.data(withJSONObject:["dom":surfaces ?? []])) ?? Data("{}".utf8),as:UTF8.self)
         let surfaceGlue=surfaces == nil ? "" : """
@@ -112,7 +120,7 @@ final class WorkshopController: UIViewController, WKNavigationDelegate, WKScript
         """
         let source = """
         const send=(op,data)=>window.webkit.messageHandlers.workshop.postMessage({op,data});
-        window.SettingsHost={name:()=>\(nameJSON),close:()=>send('close',{}),apply:raw=>{if(raw.length>48000)return false;send('apply',JSON.parse(raw));return true}};
+        window.SettingsHost={theme:()=>\(themeJSON),name:()=>\(nameJSON),close:()=>send('close',{}),apply:raw=>{if(raw.length>48000)return false;send('apply',JSON.parse(raw));return true}};
         window.FolderStream={pick:(id,pattern)=>send('folder',{id,pattern}),pickForTool:(id,pattern)=>send('folder',{id,pattern}),acknowledgeBatch:()=>{},cancel:id=>send('cancelFolder',{id}),open:(id,key)=>send('openFile',{id,key})};
         window.Plan={command:(op,payload)=>send('plan',{op,payload})};
         window.Snippets={exportFile:body=>send('export',body),importFile:()=>send('import',{})};
@@ -120,6 +128,7 @@ final class WorkshopController: UIViewController, WKNavigationDelegate, WKScript
         """
         ctrl.addUserScript(WKUserScript(source:source+"\n"+surfaceGlue,injectionTime:.atDocumentStart,forMainFrameOnly:true))
         web=WKWebView(frame:.zero,configuration:config); web.navigationDelegate=self
+        web.isOpaque=false; web.backgroundColor=view.backgroundColor; web.scrollView.backgroundColor=view.backgroundColor
         web.translatesAutoresizingMaskIntoConstraints=false
         view.addSubview(web); let g=view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([web.topAnchor.constraint(equalTo:g.topAnchor),web.bottomAnchor.constraint(equalTo:g.bottomAnchor),web.leadingAnchor.constraint(equalTo:g.leadingAnchor),web.trailingAnchor.constraint(equalTo:g.trailingAnchor)])

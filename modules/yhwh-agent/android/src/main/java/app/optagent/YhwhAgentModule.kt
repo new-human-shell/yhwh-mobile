@@ -16,9 +16,9 @@ class YhwhAgentModule : Module() {
       appContext.reactContext?.let { SettingsAdapter.read(it) } ?: "{}"
     }
 
-    AsyncFunction("openAgent") {
+    AsyncFunction("openAgent") { theme: String ->
       val activity = appContext.currentActivity ?: throw IOException("Open YHWH before connecting an agent.")
-      activity.startActivity(Intent(activity, AgentActivity::class.java))
+      activity.startActivity(Intent(activity, AgentActivity::class.java).putExtra(AgentActivity.THEME, theme))
     }.runOnQueue(Queues.MAIN)
   }
 }

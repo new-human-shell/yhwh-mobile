@@ -1,17 +1,18 @@
 import { requireOptionalNativeModule } from 'expo';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { Alert, AppState, Platform, useWindowDimensions } from 'react-native';
+import { agentTheme } from './theme';
 import { parseOptions, type Options } from './agent-options';
 
 const moduleApi = requireOptionalNativeModule<{
   agentSettings(): string;
-  openAgent(): Promise<void>;
+  openAgent(theme: string): Promise<void>;
   addListener(event: 'onAgentDismiss', listener: () => void): { remove(): void };
 }>('YhwhAgent');
 
 export const supportsAgent = !!moduleApi;
-export function showAgent() {
-  void moduleApi?.openAgent().catch(() => Alert.alert('YHWH','Please reopen the agent.'));
+export function showAgent(options: Options = {}) {
+  void moduleApi?.openAgent(JSON.stringify(agentTheme(options))).catch(() => Alert.alert('YHWH','Please reopen the agent.'));
 }
 
 function read() {

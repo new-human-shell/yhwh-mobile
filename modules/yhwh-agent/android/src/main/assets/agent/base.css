@@ -1,10 +1,27 @@
+/* Defaults for hosts that have not supplied palette tokens. A host palette
+   overrides these through theme.js, independently of the OS preference. */
+:root {
+  color-scheme: light dark;
+  --agent-background:#fcfaf4; --agent-panel:#fffefa; --agent-raised:#ecf4ee;
+  --agent-line:#cedbd4; --agent-text:#1b353a; --agent-muted:#4d6465;
+  --agent-accent:#126356; --agent-onAccent:#fff;
+}
+:root[data-agent-mode="light"] { color-scheme:light }
+:root[data-agent-mode="dark"] { color-scheme:dark }
+@media (prefers-color-scheme:dark) {
+  :root:not([data-agent-mode="light"]) {
+    --agent-background:#1c1c20; --agent-panel:#24242a; --agent-raised:#303038;
+    --agent-line:#54545c; --agent-text:#eeeef2; --agent-muted:#b5b5c0;
+    --agent-accent:#c5b3f3; --agent-onAccent:#1c1c20;
+  }
+}
 * { box-sizing: border-box }
-body { margin: 0; color: #182e32; background: #fcfaf4; font: 16px/1.45 system-ui, sans-serif }
+body { margin: 0; color: var(--agent-text); background: var(--agent-background); font: 16px/1.45 system-ui, sans-serif }
 button, input, textarea, select { font: inherit }
 button { cursor: pointer }
 #agent-home { max-width: 40rem; margin: auto; padding: 18px 18px 32px }
-#agent-home > header { display: flex; align-items: center; justify-content: space-between; color: #215c52; font-weight: 700 }
+#agent-home > header { display: flex; align-items: center; justify-content: space-between; color: var(--agent-accent); font-weight: 700 }
 #agent-home > h1 { margin: 20px 0; font-size: 1.8rem; line-height: 1.15 }
 #agent-connect, #agent-done { min-height: 46px; border-radius: 12px; padding: 10px 18px; font-weight: 700 }
-#agent-connect { width: 100%; background: #174c48; color: #fff; border: 0; margin-top: 18px }
-#agent-done { border: 1px solid #bccec5; color: #174c48; background: #fffefa }
+#agent-connect { width: 100%; background: var(--agent-accent); color: var(--agent-onAccent); border: 0; margin-top: 18px }
+#agent-done { border: 1px solid var(--agent-line); color: var(--agent-accent); background: var(--agent-panel) }

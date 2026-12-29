@@ -87,7 +87,7 @@ jobs:
           test -s "$app/main.jsbundle"
           page=$(find "$app" -path '*YhwhAgentAssets.bundle/*index.html' -print -quit)
           test -n "$page" || { echo 'The device app is missing its workshop bundle.'; find "$app" -type d -name '*.bundle'; exit 1; }
-          for file in base.css workshop.css workshop.js native-agent.js start.js; do
+          for file in base.css workshop.css workshop.js native-agent.js start.js theme.js; do
             test -s "$(dirname "$page")/$file"
           done
           ditto -c -k --keepParent Payload yhwh-mobile-unsigned.ipa

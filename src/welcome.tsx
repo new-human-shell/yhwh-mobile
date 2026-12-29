@@ -81,7 +81,8 @@ export function Welcome({ artwork, samuel, onPlaces, onHome, onRefresh }: {
   const options = usePresentation();
   const parts: {key: string, order: number, node: ReactNode}[] = [];
   const canUseAgent = supportsAgent && !samuel;
-  const shortcuts = {agent:showAgent, places:onPlaces, home:onHome, refresh:onRefresh};
+  const openWorkshop = () => showAgent(options);
+  const shortcuts = {agent:openWorkshop, places:onPlaces, home:onHome, refresh:onRefresh};
   const add = (key: string, p: Part, order: number, node: ReactNode, visible = true) => {
     if (key === 'agent' || (p.visible ?? visible)) parts.push({key,order:p.order ?? order,node});
   };
@@ -155,7 +156,7 @@ export function Welcome({ artwork, samuel, onPlaces, onHome, onRefresh }: {
   if (canUseAgent) {
     const agent = resolveUI(options,'agent');
     const label=options.connected?'Agent tools':'Connect agent';
-    add('agent',agent,60,button('agent',agent,agent.icon != null ? label : '▣ '+label,showAgent,label));
+    add('agent',agent,60,button('agent',agent,agent.icon != null ? label : '▣ '+label,openWorkshop,label));
   }
   textPart('greeting',resolveUI(options,'greeting'),70,'Ah! There you are.',welcome.greeting,options.showGreeting !== false);
   textPart('signoff',resolveUI(options,'signoff'),80,'Hey Abe, can I stay with you for a bit?',welcome.greeting,options.showGreeting !== false);

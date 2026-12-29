@@ -51,3 +51,9 @@ On Android, present Clouds in a full-screen React Native modal. Test with
 the software keyboard open. The embedded view in a Compose bottom sheet
 can disappear during sign-in when the keyboard changes the available height.
 Verify folder grants and background transfer with a disposable WebDAV account.
+
+## GPT Connect
+The native and WebView workshop surfaces must inherit the host app's palette.
+Use the shared colors in src/theme.ts and pass the effective palette when
+opening the workshop; never choose a separate hard-coded light theme.
+The bundled workshop consumes palette tokens on both Android and iOS.

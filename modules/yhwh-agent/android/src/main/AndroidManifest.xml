@@ -87,7 +87,7 @@
     <activity android:name="app.featurehost.FeaturePageActivity" android:exported="false" android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode" />
   <activity android:name="app.optagent.AgentActivity"
       android:exported="false" android:launchMode="singleTop"
-      android:theme="@android:style/Theme.Material.Light.NoActionBar"
+      android:theme="@android:style/Theme.Material.NoActionBar"
       android:configChanges="keyboardHidden|keyboard|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
       android:windowSoftInputMode="adjustResize" android:enableOnBackInvokedCallback="true"/>
   <activity android:name="app.optagent.AgentReturnActivity" android:exported="true"

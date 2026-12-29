@@ -4,6 +4,9 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Insets;
+import android.graphics.Color;
+import android.view.View;
+import org.json.JSONObject;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.ViewGroup;
@@ -20,6 +23,8 @@ public final class AgentActivity extends Activity {
     static final String APP_NAME = "YHWH Mobile";
     static final String APP_VERSION = "1.10.5";
     static final String RETURN_SCHEME = "yhwh-mobile-agent";
+    static final String THEME = "app.optagent.THEME";
+    private JSONObject palette = new JSONObject();
     private WebView web;
     private org.yhwh.runtime.NativeCapabilities capabilities;
     private FolderStream folders;
@@ -28,9 +33,24 @@ public final class AgentActivity extends Activity {
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle state) {
+        try { palette=new JSONObject(getIntent().getStringExtra(THEME)); } catch (Exception ignored) {}
+        boolean dark=!"light".equals(palette.optString("mode"));
+        setTheme(dark ? android.R.style.Theme_Material_NoActionBar : android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(state);
+        int background;
+        try { background=Color.parseColor(palette.optString("background")); }
+        catch (IllegalArgumentException e) { background=dark ? 0xff1b1b20 : 0xfffcfaf4; }
+        getWindow().setStatusBarColor(background);
+        getWindow().setNavigationBarColor(background);
+        if (Build.VERSION.SDK_INT>=30) {
+            int mask=android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            android.view.WindowInsetsController controller=getWindow().getInsetsController();
+            if (controller!=null) controller.setSystemBarsAppearance(dark ? 0 : mask,mask);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        }
         FrameLayout root=new FrameLayout(this);
-        root.setBackgroundColor(0xfffcfaf4);
+        root.setBackgroundColor(background);
         if (Build.VERSION.SDK_INT>=30) {
             getWindow().setDecorFitsSystemWindows(false);
             root.setOnApplyWindowInsetsListener((v,insets)->{
@@ -40,7 +60,7 @@ public final class AgentActivity extends Activity {
             });
         }
         web=new WebView(this);
-        web.setBackgroundColor(0xfffcfaf4);
+        web.setBackgroundColor(background);
         WebSettings s=web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -70,6 +90,7 @@ public final class AgentActivity extends Activity {
     }
 
     private final class SettingsHost {
+        @JavascriptInterface public String theme(){return palette.toString();}
         @JavascriptInterface public String name(){return APP_NAME;}
         @JavascriptInterface public String read(){
             try {
