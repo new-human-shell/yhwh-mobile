@@ -3,14 +3,14 @@
     "name": "YHWH Mobile",
     "slug": "yhwh-mobile",
     "owner": "notarealdeveloper",
-    "version": "1.11.0",
+    "version": "1.11.1",
     "scheme": "yhwh-mobile",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
     "ios": {
       "bundleIdentifier": "org.rootenterprise.yhwhmobile",
       "supportsTablet": true,
-      "buildNumber": "15"
+      "buildNumber": "16"
     },
     "android": {
       "package": "org.rootenterprise.yhwhmobile",
@@ -19,7 +19,7 @@
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#1b1b20"
       },
-      "versionCode": 30,
+      "versionCode": 31,
       "permissions": [
         "android.permission.MANAGE_EXTERNAL_STORAGE",
         "android.permission.READ_MEDIA_IMAGES",
