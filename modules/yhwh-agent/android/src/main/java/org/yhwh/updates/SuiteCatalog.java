@@ -1,6 +1,7 @@
 package org.yhwh.updates;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
@@ -24,6 +25,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -63,64 +65,105 @@ final class SuiteCatalog {
             new App("org.ld0.lanternduel", "TouchRis 2", "touchris-2.apk", "397bd22286a2ea260a92654ef0144b17f7e7439c68e8480036aa082be643ce71"),
             new App("org.ld0.dos", "DOS", "loom.apk", "37bc6e9ae78c2d3555eacd352b3adde9822fbb865df52631e07551790a23864e"),
             new App("com.thedynamiclinker.yhwh.tenistime.preview", "YHWH Alarm", "alarm.apk", "be5a3d89241c7eebb047f31c97dd6a7ecd7416e291cd1d04a762841372cfcdfc"),
-            new App("org.ld0.yhwh.helth", "YHWH Helth", "yhwh-helth.apk", "7e9084ce773159d6257d47a731e6402691fe45e48c091dd5a3e8ae9285561bda")
+            new App("org.ld0.yhwh.helth", "YHWH Helth", "yhwh-helth.apk", "7e9084ce773159d6257d47a731e6402691fe45e48c091dd5a3e8ae9285561bda"),
+            new App("org.rootenterprise.ytdl", "YTDL", "ytdl.apk", "50918d1c5a292916ebfcdda87d6a63a5f44c8d64ba3b0d012efffb57109bbb6d"),
+            new App("org.ld0.wobot", "Wobot", "wobot.apk", "d5f73f8508b042007fb47d5a365c29b6238d7eb0858c9df10cdbfb22bd82f220")
     };
     static final class Release {
         final App app;
         final long version;
         final String name, hash;
+        final int minSdk;
+        final JSONArray abis;
+
         Release(App app, long version, String name, String hash) {
+            this(app, version, name, hash, 1, null);
+        }
+
+        Release(App app, long version, String name, String hash, int minSdk, JSONArray abis) {
+            this.minSdk = minSdk;
+            this.abis = abis;
             this.app = app;
             this.version = version;
             this.name = name;
             this.hash = hash;
         }
-    }
-    static final class Report {
-        final List<Release> available = new ArrayList<>();
-        int installed;
-        final List<String> blocked = new ArrayList<>();
-        String summary() {
-            String reason = blocked.isEmpty() ? "" : " Different signing certificate: "
-                    + android.text.TextUtils.join(", ", blocked) + ".";
-            if (available.isEmpty()) return "No updates available for your installed apps." + reason;
-            return available.size() + (available.size() == 1 ? " update available." : " updates available.") + reason;
+
+        boolean supports(int sdk, String[] supported) {
+            if (sdk < minSdk) return false;
+            if (abis == null || abis.length() == 0) return true;
+            for (int i = 0; i < abis.length(); i++)
+                for (String abi : supported)
+                    if (abi.equals(abis.optString(i))) return true;
+            return false;
         }
     }
+    static final class Report {
+        final Map<String, App> apps = new LinkedHashMap<>();
+        final List<Release> available = new ArrayList<>();
+        final Map<String, Release> latest = new HashMap<>();
+        final Map<String, String> installed = new HashMap<>();
+        final Set<String> blocked = new HashSet<>();
+        final Set<String> incompatible = new HashSet<>();
+        boolean offline, unverified;
+
+        boolean isNew(Release release) {
+            return !installed.containsKey(release.app.pkg);
+        }
+
+        String summary() {
+            int missing = 0;
+            for (Release release : available) if (isNew(release)) missing++;
+            int updates = available.size() - missing;
+            String text = updates == 0 ? "No updates available for your installed apps."
+                    : updates + (updates == 1 ? " update available." : " updates available.");
+            if (missing > 0) text += " " + missing + (missing == 1 ? " new app." : " new apps.");
+            if (!blocked.isEmpty()) text += " Some installed apps have a different signer.";
+            if (unverified) text += " Couldn’t verify some new apps. Check again later.";
+            return (offline ? "Offline · last checked catalog. " : "") + text;
+        }
+    }
+
     private SuiteCatalog() {}
 
-    static List<Release> parse(String json) throws JSONException, IOException {
-        JSONObject data = new JSONObject(json);
+    static JSONArray extras(JSONObject data) throws JSONException {
+        return data.has("additionalApps") ? data.getJSONArray("additionalApps") : new JSONArray();
+    }
+
+    static List<Release> parse(JSONObject data, SuiteRegistry registry, Report report)
+            throws JSONException, IOException {
         if (data.getInt("schema") != 1) throw new IOException("Unsupported release feed version.");
         JSONArray rows = data.getJSONArray("apps");
         if (rows.length() != ORIGINAL_COUNT) throw new IOException("The release feed is incomplete.");
-        // The extension is absent in older cached feeds. Only locally pinned packages
-        // can be updated, even when the server starts advertising more applications.
-        JSONArray extra = data.has("additionalApps") ? data.getJSONArray("additionalApps") : new JSONArray();
-        Map<String, App> known = new HashMap<>();
-        for (int i = 0; i < ORIGINAL_COUNT; i++) known.put(APPS[i].pkg, APPS[i]);
-        Set<String> seen = new HashSet<>();
+        JSONArray extra = extras(data);
+        Set<String> originals = new HashSet<>(), seen = new HashSet<>();
+        for (int i = 0; i < ORIGINAL_COUNT; i++) originals.add(APPS[i].pkg);
         List<Release> releases = new ArrayList<>();
-        for (int i = 0; i < rows.length() + extra.length(); i++) {
-            if (i == ORIGINAL_COUNT) {
-                for (int j = ORIGINAL_COUNT; j < APPS.length; j++) known.put(APPS[j].pkg, APPS[j]);
-            }
-            JSONObject row = i < ORIGINAL_COUNT ? rows.getJSONObject(i) : extra.getJSONObject(i - ORIGINAL_COUNT);
+        for (int i = 0; i < ORIGINAL_COUNT + extra.length(); i++) {
+            boolean core = i < ORIGINAL_COUNT;
+            JSONObject row = core ? rows.getJSONObject(i) : extra.getJSONObject(i - ORIGINAL_COUNT);
             String pkg = row.getString("packageName");
-            App app = known.get(pkg);
-            if (app == null && i >= ORIGINAL_COUNT) continue;
-            if (app == null || !seen.add(pkg))
+            if (core != originals.contains(pkg) || !seen.add(pkg))
                 throw new IOException("Unexpected package in the release feed.");
+            App app = registry.known.get(pkg);
+            if (app == null) {
+                report.unverified = true;
+                continue;
+            }
             String hash = row.getString("sha256").toLowerCase(Locale.ROOT);
             String name = row.getString("versionName");
             long code = row.getLong("versionCode");
-            if (!(BASE + app.filename).equals(row.getString("url")) || !hash.matches("[0-9a-f]{64}")
-                    || code < 1 || name.isEmpty() || name.length() > 80)
+            if (!(BASE + app.filename).equals(row.getString("url"))
+                    || !hash.matches("[0-9a-f]{64}")
+                    || code < 1
+                    || name.isEmpty()
+                    || name.length() > 80)
                 throw new IOException("Invalid release metadata for " + app.label + ".");
-            releases.add(new Release(app,code,name,hash));
+            releases.add(new Release(app, code, name, hash, row.optInt("minSdk", 1), row.optJSONArray("abis")));
         }
         return releases;
     }
+
     static HttpsURLConnection connect(String url) throws IOException {
         HttpsURLConnection c = (HttpsURLConnection)new URL(url).openConnection();
         c.setConnectTimeout(15000);
@@ -135,27 +178,73 @@ final class SuiteCatalog {
         }
         return c;
     }
-    static Report check(Context context) throws Exception {
-        HttpsURLConnection c = connect(FEED);
+
+    static String readJson(String url) throws IOException {
+        HttpsURLConnection connection = connect(url);
         ByteArrayOutputStream contents = new ByteArrayOutputStream();
-        try (InputStream in = c.getInputStream()) { copy(in,contents,null,FEED_LIMIT); }
-        finally { c.disconnect(); }
-        List<Release> releases = parse(contents.toString("UTF-8"));
-        Report result = new Report();
-        PackageManager pm = context.getPackageManager();
-        for (Release r : releases) {
-            PackageInfo installed;
-            try { installed = pm.getPackageInfo(r.app.pkg,signatureFlags()); }
-            catch (PackageManager.NameNotFoundException absent) { continue; }
-            result.installed++;
-            if (!signedBy(installed,r.app.certificate)) {
-                result.blocked.add(r.app.label);
-                continue;
-            }
-            if (version(installed) < r.version) result.available.add(r);
+        try (InputStream in = connection.getInputStream()) {
+            copy(in, contents, null, FEED_LIMIT);
+        } finally {
+            connection.disconnect();
         }
-        return result;
+        return contents.toString("UTF-8");
     }
+
+    private static List<Release> remote(Context context, Report report, SuiteRegistry registry)
+            throws Exception {
+        SharedPreferences prefs = SuiteInstaller.prefs(context);
+        String json;
+        try {
+            json = readJson(FEED);
+        } catch (IOException unavailable) {
+            json = prefs.getString("lastCatalog", null);
+            if (json == null) throw unavailable;
+            report.offline = true;
+        }
+        JSONObject data = new JSONObject(json);
+        registry = registry.discover(prefs, extras(data), report.offline);
+        List<Release> releases = parse(data, registry, report);
+        if (!report.offline) prefs.edit().putString("lastCatalog", json).apply();
+        return releases;
+    }
+
+    static Report check(Context context) throws Exception {
+        Report report = new Report();
+        SuiteRegistry registry = SuiteRegistry.restore(SuiteInstaller.prefs(context));
+        List<Release> releases = remote(context, report, registry);
+        for (Release release : releases) {
+            report.apps.put(release.app.pkg, release.app);
+            report.latest.put(release.app.pkg, release);
+        }
+        return inventory(context, report);
+    }
+
+    static Report inventory(Context context, Report report) {
+        PackageManager pm = context.getPackageManager();
+        for (App app : report.apps.values()) {
+            Release release = report.latest.get(app.pkg);
+            if (!release.supports(Build.VERSION.SDK_INT, Build.SUPPORTED_ABIS))
+                report.incompatible.add(app.pkg);
+            try {
+                PackageInfo installed = pm.getPackageInfo(app.pkg, signatureFlags());
+                report.installed.put(app.pkg, versionLabel(installed.versionName, version(installed)));
+                if (!signedBy(installed, app.certificate)) {
+                    report.blocked.add(app.pkg);
+                    continue;
+                }
+                if (version(installed) >= release.version) continue;
+            } catch (PackageManager.NameNotFoundException absent) {
+                // First installs have a separate opt-in from installed app updates.
+            }
+            if (!report.incompatible.contains(app.pkg)) report.available.add(release);
+        }
+        return report;
+    }
+
+    static String versionLabel(String name, long code) {
+        return (name == null || name.isEmpty()) ? Long.toString(code) : name + " (" + code + ")";
+    }
+
     static long version(PackageInfo info) {
         return Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
     }
