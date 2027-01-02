@@ -41,6 +41,7 @@ type StorageAccessModule = {
   prepareMixedVideoAudio?(): Promise<void>;
   videoThumbnail?(fileUri: string): Promise<string | null>;
   sharedContentUri?(fileUri: string): Promise<string | null>;
+  shareFiles?(uris: string[], mimeType: string): Promise<boolean>;
   openFile?(contentUri: string, mimeType: string, chooser: boolean, name: string): Promise<'offer-vlc' | 'opened' | 'no-handler' | 'cannot-grant'>;
   openIn?(fileUri: string, mimeType: string): Promise<boolean>;
 };

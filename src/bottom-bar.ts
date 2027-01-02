@@ -1,5 +1,5 @@
 // Settings is always reachable, even if the user removes every shortcut.
-export const shortcuts = ['Browse', 'Places', 'Recent', 'new', 'search', 'file', 'folder', 'sort', 'refresh', 'layout', 'hidden'] as const;
+export const shortcuts = ['Browse', 'Places', 'Recent', 'new', 'search', 'file', 'folder', 'sort', 'refresh', 'layout', 'hidden', 'views'] as const;
 export type Shortcut = typeof shortcuts[number];
 export const defaultBar: Shortcut[] = ['Browse', 'Places', 'Recent', 'new'];
 

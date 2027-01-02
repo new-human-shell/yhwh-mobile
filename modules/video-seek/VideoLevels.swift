@@ -141,7 +141,8 @@ final class VideoLevels: UIView, UIGestureRecognizerDelegate {
     let item = movie?.player?.currentItem
     if gain?.item !== item || item == nil {
       gain = nil
-      restoreBrightness()
+      // The next video shares this screen. Restore its previous brightness on exit.
+      if item == nil { restoreBrightness() }
     }
     statusObserver = item?.observe(\.status, options: [.initial, .new]) { [weak self] _, _ in
       DispatchQueue.main.async {

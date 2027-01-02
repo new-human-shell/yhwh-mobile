@@ -5,10 +5,12 @@ type SearchOptions = {
   showHidden?: boolean;
   signal?: AbortSignal;
   onProgress?: (items: Entry[]) => void;
+  onSkip?: (dir: Entry, error: unknown) => void;
+  limit?: number;
 };
 
-export async function searchEntries(folder: Entry, matches: (name: string) => boolean, list: (dir: Entry) => Promise<Entry[]>, {
-  recursive = true, showHidden = false, signal, onProgress,
+export async function searchEntries(folder: Entry, matches: (name: string, item: Entry) => boolean, list: (dir: Entry) => Promise<Entry[]>, {
+  recursive = true, showHidden = false, signal, onProgress, onSkip, limit = 1000,
 }: SearchOptions = {}) {
   const items: Entry[] = [];
   const visited = new Set([folder.id]);
@@ -16,6 +18,7 @@ export async function searchEntries(folder: Entry, matches: (name: string) => bo
   let reported = 0;
   let lastUpdate = 0;
   let scanned = 0;
+  let examined = 0;
   // Search breadth first. Limit results held for display, never the number of files examined.
   while (pending.length) {
     const level = pending;
@@ -26,14 +29,20 @@ export async function searchEntries(folder: Entry, matches: (name: string) => bo
       try {
         children = await list(dir);
       } catch (error) {
+        if (signal?.aborted) return { items: [] };
         if (dir === folder) throw error;
+        onSkip?.(dir, error);
         continue;
       }
       if (signal?.aborted) return { items: [] };
       for (const child of children) {
+        if (++examined % 4096 === 0) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          if (signal?.aborted) return { items: [] };
+        }
         if (!showHidden && child.name.startsWith('.')) continue;
-        if (matches(child.name)) {
-          if (items.length === 1000) return { items, limited: true };
+        if (matches(child.name, child)) {
+          if (items.length === limit) return { items, limited: true };
           items.push(child);
         }
         if (recursive && child.folder && !child.symlink && !visited.has(child.id)) {

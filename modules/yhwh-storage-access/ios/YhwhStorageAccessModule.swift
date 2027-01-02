@@ -108,6 +108,22 @@ public final class YhwhStorageAccessModule: Module {
       return open(url, bookmark: stale ? nil : bookmark)
     }.runOnQueue(.main)
 
+    AsyncFunction("shareFiles") { (files: [URL], _: String) -> Bool in
+      MainActor.assumeIsolated {
+        guard files.count > 1,
+              files.allSatisfy({ $0.isFileURL && FileManager.default.isReadableFile(atPath: $0.path) }),
+              let presenter = self.appContext?.utilities?.currentViewController(),
+              let view = presenter.viewIfLoaded, view.window != nil,
+              !presenter.isBeingDismissed else { return false }
+        let sheet = UIActivityViewController(activityItems: files, applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = view
+        sheet.popoverPresentationController?.sourceRect = CGRect(
+          x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        presenter.present(sheet, animated: true)
+        return true
+      }
+    }.runOnQueue(.main)
+
     AsyncFunction("openIn") { (fileUri: URL, mimeType: String) -> Bool in
       MainActor.assumeIsolated {
         guard fileUri.isFileURL, FileManager.default.isReadableFile(atPath: fileUri.path),

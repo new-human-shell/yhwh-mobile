@@ -15,6 +15,7 @@ import kotlin.math.abs
 /** PlayerView receives background touches after its buttons and time bar have handled theirs. */
 @androidx.annotation.OptIn(UnstableApi::class)
 internal fun PlayerView.installTapSeek(window: Window, owner: VideoView) {
+  val skipSeconds = 5
   val levels = VideoLevels(this, window, owner)
   val playerView = this
   val timeout = ViewConfiguration.getDoubleTapTimeout().toLong()
@@ -65,8 +66,8 @@ internal fun PlayerView.installTapSeek(window: Window, owner: VideoView) {
       if (repeated) {
         val media = playerView.player
         if (media != null && media.duration > 0 && media.isCommandAvailable(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)) {
-          total += side * 10
-          media.seekTo((media.currentPosition + side * 10_000L).coerceIn(0L, media.duration))
+          total += side * skipSeconds
+          media.seekTo((media.currentPosition + side * skipSeconds * 1000L).coerceIn(0L, media.duration))
           badge.text = if (total > 0) "+$total s" else "−${-total} s"
           badge.translationX = side * width * 0.26f
           badge.visibility = android.view.View.VISIBLE

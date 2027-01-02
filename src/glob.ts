@@ -64,22 +64,29 @@ function matchPattern(name: string, glob: string[]): boolean {
   return j === glob.length;
 }
 
-// Search respects the browser's hidden-file filter and case folds names. Saved
-// ~/bin commands keep their stricter case and explicit-dot rules.
-export function searchMatcher(query: string, regex = false): (name: string) => boolean {
-  const pattern = query.trim();
-  if (!pattern) return () => false;
-  if (regex) {
+export type MatchMode = 'text' | 'glob' | 'regex';
+
+// Search and views use the browser's hidden-file filter and fold case. Copy
+// and Move keep matchesGlob's stricter case and explicit-dot rules.
+export function nameMatcher(mode: MatchMode, pattern: string): (name: string) => boolean {
+  if (!pattern) return () => true;
+  if (mode === 'regex') {
     try {
       const expression = new RegExp(pattern, 'iu');
       return name => expression.test(name);
     } catch {
-      throw new Error('Invalid regular expression. Check the pattern or uncheck Regex to use a glob.');
+      throw new Error('Invalid regular expression. Check the brackets, parentheses and backslashes.');
     }
   }
   const folded = pattern.toLowerCase();
-  if (!/[*?\[\\]/.test(folded)) return name => name.toLowerCase().includes(folded);
+  if (mode === 'text') return name => name.toLowerCase().includes(folded);
   // Recursive searches already visit each subfolder, including the starting folder.
   const glob = Array.from(folded.replace(/^\*\*\//, ''));
   return name => matchPattern(name.toLowerCase(), glob);
+}
+
+export function searchMatcher(query: string, regex = false): (name: string) => boolean {
+  const pattern = query.trim();
+  if (!pattern) return () => false;
+  return nameMatcher(regex ? 'regex' : /[*?\[\\]/.test(pattern) ? 'glob' : 'text', pattern);
 }

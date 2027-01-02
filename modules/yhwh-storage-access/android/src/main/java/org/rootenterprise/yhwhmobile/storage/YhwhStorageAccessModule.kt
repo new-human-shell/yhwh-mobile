@@ -216,6 +216,30 @@ class YhwhStorageAccessModule : Module() {
       createLocalChild(Uri.parse(parentUri), name, directory).getValue("uri") as String
     }
 
+    // ACTION_VIEW is single-file. Only an explicit Share action uses the
+    // multi-stream contract, always through the system chooser.
+    AsyncFunction("shareFiles") { contentUris: List<String>, mime: String ->
+      val activity = appContext.throwingActivity
+      val uris = ArrayList(contentUris.map { Uri.parse(it) })
+      require(uris.size > 1 && uris.all { it.scheme == "content" }) { "Choose at least two readable files." }
+      val clips = ClipData.newRawUri(null, uris.first())
+      for (uri in uris.drop(1)) clips.addItem(ClipData.Item(uri))
+      val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+        type = mime
+        clipData = clips
+        putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      }
+      try {
+        activity.startActivity(Intent.createChooser(send, "Share files"))
+        true
+      } catch (_: ActivityNotFoundException) {
+        false
+      } catch (_: SecurityException) {
+        throw IOException("The storage provider did not allow sharing these files. Try opening one at a time.")
+      }
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("openFile") { contentUri: String, mimeType: String, chooser: Boolean, name: String ->
       val activity = appContext.throwingActivity
       val uri = Uri.parse(contentUri)

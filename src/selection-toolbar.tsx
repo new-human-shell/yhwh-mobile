@@ -1,10 +1,11 @@
-import { Copy, EllipsisVertical, Pencil, Scissors, Trash2, X, ClipboardPaste, type LucideIcon } from 'lucide-react-native';
+import { FolderOpen, Copy, EllipsisVertical, Pencil, Scissors, Trash2, X, ClipboardPaste, type LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { colors, IconButton, styles } from './ui';
 
-export function SelectionToolbar({ count, onCopy, onCut, onDelete, onRename, onMore, moreOpen }: {
+export function SelectionToolbar({ count, onOpen, onCopy, onCut, onDelete, onRename, onMore, moreOpen }: {
   count: number;
+  onOpen: () => void;
   onCopy: () => void;
   onCut: () => void;
   onDelete?: () => void;
@@ -13,6 +14,7 @@ export function SelectionToolbar({ count, onCopy, onCut, onDelete, onRename, onM
   moreOpen: boolean;
 }) {
   const actions: { label: string; icon: LucideIcon; run: () => void; disabled?: boolean }[] = [
+    { label: count === 1 ? 'Open' : 'Open all', icon: FolderOpen, run: onOpen },
     { label: 'Copy', icon: Copy, run: onCopy },
     { label: 'Cut', icon: Scissors, run: onCut },
     ...(onDelete ? [{ label: 'Delete', icon: Trash2, run: onDelete }] : []),
@@ -28,7 +30,7 @@ export function SelectionToolbar({ count, onCopy, onCut, onDelete, onRename, onM
           disabled && styles.disabled,
         ]}>
         <Icon size={20} color={label === 'Delete' ? colors.danger : colors.lavender} strokeWidth={1.65} />
-        <Text numberOfLines={1} style={[toolbar.label, label === 'Delete' && { color: colors.danger }]}>{label}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={[toolbar.label, label === 'Delete' && { color: colors.danger }]}>{label}</Text>
       </Pressable>
     ))}
   </View>;

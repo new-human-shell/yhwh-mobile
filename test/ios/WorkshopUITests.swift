@@ -74,7 +74,7 @@ final class MixedVideoUITests: XCTestCase {
 
     private func checkSeekGestures(_ view: XCUIElement) throws {
         var (before, firstTime) = try clock(view)
-        for (fraction, jump) in [(CGFloat(0.77), 10.0), (CGFloat(0.23), -10.0)] {
+        for (fraction, jump) in [(CGFloat(0.77), 5.0), (CGFloat(0.23), -5.0)] {
             view.coordinate(withNormalizedOffset: CGVector(dx: fraction, dy: 0.5)).doubleTap()
             Thread.sleep(forTimeInterval: 1)
             let (after, lastTime) = try clock(view)

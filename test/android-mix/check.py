@@ -12,6 +12,7 @@ from pathlib import Path
 APP = "org.rootenterprise.yhwhmobile"
 PROBE = "org.yhwh.mixprobe"
 VIDEO = "Mix sample.mp4"
+NEXT_VIDEO = "Next sample.mp4"
 PHOTO = "Photo sample.png"
 
 
@@ -199,7 +200,7 @@ def check_seek_gestures(sequence):
         taps_ended = time.monotonic()
         time.sleep(1)
         after, last_time, _, _ = expect(movie_frame, "Clock missing after seek")
-        jump = (count - 1) * (10 if fraction > 0.5 else -10)
+        jump = (count - 1) * (5 if fraction > 0.5 else -5)
         # Repeated rewinds reset the clock to zero on the final tap.
         expected = max(0, before + jump + taps_ended - first_time) + (last_time - taps_ended)
         assert abs(after - expected) <= 3, f"Expected frame {expected:.1f}s after {jump:+d}s, got {after}s"
@@ -279,7 +280,7 @@ def check_paused_fullscreen():
     raw = subprocess.check_output(["adb", "exec-out", "screencap"], timeout=20)
     width, height = struct.unpack_from("<II", raw)
     before = native_position()
-    for fraction, jump in [(0.77, 10), (0.23, -10)]:
+    for fraction, jump in [(0.77, 5), (0.23, -5)]:
         # Stay above Media3's row of centered transport buttons when paused.
         tap_movie(width * fraction, height * 0.37, 2)
         time.sleep(0.6)
@@ -296,14 +297,18 @@ def check_media_title(name):
     find(label, resource="media-title")
 
 
+def tap_timeline(fraction):
+    result = use_player_control("timeline")
+    bar = re.search(r"timeline=(\d+) (\d+) (\d+) (\d+)", result)
+    assert bar, result
+    left, top, right, bottom = map(int, bar.groups())
+    sh("input", "tap", str(round(left + (right - left) * fraction)), str((top + bottom) // 2))
+
+
 def check_seek_buttons():
     # Scrub the paused two-minute fixture using the actual bar bounds in either orientation.
     def scrub(fraction):
-        result = use_player_control("timeline")
-        bar = re.search(r"timeline=(\d+) (\d+) (\d+) (\d+)", result)
-        assert bar, result
-        left, top, right, bottom = map(int, bar.groups())
-        sh("input", "tap", str(round(left + (right - left) * fraction)), str((top + bottom) // 2))
+        tap_timeline(fraction)
         time.sleep(0.5)
         return native_position()
 
@@ -385,11 +390,27 @@ def main():
     expect(lambda: not playing(sh("dumpsys", "audio"), app_uid), "Built-in player did not release playback")
     verify_background(sh("dumpsys", "audio"))
     expect(lambda: window_brightness() == initial_brightness, "Window brightness was not restored")
+    # Opening from History must discover new siblings in the real folder.
+    adb("push", sys.argv[3], "/sdcard/Download/" + NEXT_VIDEO)
     find("^history$", click=True)
     find("^Clear history$")
     find("^" + re.escape(VIDEO) + "$", click=True)
     expect(movie_frame, "Reopening from History did not render the video")
     verify_background(expect(concurrent, "Reopening from History did not restart mixed playback"))
+    find("^Save list$")
+    find("^Next video$", click=True)
+    check_media_title(NEXT_VIDEO)
+    find("^Previous video$", click=True)
+    check_media_title(VIDEO)
+    expect(movie_frame, "Going back did not resume the first video")
+    tap_timeline(0.95)
+    check_media_title(NEXT_VIDEO)
+    expect(movie_frame, "The next video did not start automatically")
+    find("^" + re.escape(VIDEO) + "$", click=True, resource="video-thumbnail")
+    check_media_title(VIDEO)
+    find("^" + re.escape(NEXT_VIDEO) + "$", click=True, resource="video-thumbnail")
+    check_media_title(NEXT_VIDEO)
+    verify_background(expect(concurrent, "Selecting thumbnails interrupted mixed playback"))
     find("^System viewer$", click=True)
     expect_system_viewer()
     print("One tap launched a separate system handler with a readable video URI", flush=True)

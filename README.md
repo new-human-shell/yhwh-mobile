@@ -32,11 +32,29 @@ In the gallery, pinch to zoom or double-tap to zoom in and back out. Drag to pan
 
 On Android, **Rotate clockwise** previews a quarter turn. Leaving the image, closing the viewer or opening photo actions saves the rotation to the original local file. Four turns cancel. JPEG uses EXIF orientation without recompression. PNG and still WebP (Android 11+) are re-encoded at full size and may lose metadata. The app skips unsupported formats and refuses to overwrite animated images, 16-bit PNGs, links and files changed since opening.
 
-Tap a video to play it with sound alongside music or a podcast from another app. Turn sideways for edge-to-edge playback. Tap the picture for Back, or turn upright to see the filename and System viewer again. Swipe up or down on the left half for brightness or on the right for video volume. Tap the speaker to open a vertical slider. Drag it all the way down to mute the video. Tap 100% to return to normal. Orange means extra gain, up to 200% on supported audio. Brightness spans the full screen setting from 0% to 100%. On Android, the rewind and forward buttons both skip 5 seconds. Double-tap the left side of the picture to go back 10 seconds, or the right side to go forward 10 seconds. Each additional quick tap on the same side skips another 10 seconds. Tap **System viewer** under the video to open the same file in your Android viewer or iOS Quick Look. To remember that choice for future videos, tap **Settings → Default video player**. Tap the setting again to switch back. Local videos and cloud previews use the same preference.
+## Open all and saved views
 
-Other files open through Android's app association or the iOS **Open In** menu, with Quick Look when iOS has no associated app. Use **Open in** in the file menu to choose an app, or **View in gallery** to browse nearby images.
+Tap **Open all** above the file list to open the visible files in display order. Folders are skipped. To choose a subset, hold one file, tap the others, then use **Open all** on the selection bar. You can also use Alt+Down. One selected file opens by itself.
 
-Touch and hold a file or folder for 400 ms to select it. A short pulse confirms the selection on devices with haptics enabled. The bottom bar offers **Copy**, **Cut**, **Delete**, **Rename**, and **More**. After Copy or Cut, browse to the destination and use the paste bar. **More** includes file properties, bookmarks, and ZIP compression.
+- Tap a video to start there with the other videos in its folder. Tap a thumbnail, **Previous video** or **Next video** to jump. Next and Previous wrap around. Playback advances automatically and stops at the end. In landscape, tap the picture for navigation.
+- **Open all** on selected videos or photos limits the thumbnail strip to those files. Inside a saved view, tapping a video or photo keeps its strip within the view.
+- Mixed files bring up a choice. Play the videos together, browse the images together or pick a single file. Hold a file and choose **More → Open in system app** for an external viewer. If you choose multiple files, the Open dialog also offers **Share**. The app you pick decides whether to import or play them.
+
+Open **Browse menu → Select by name** to match a literal part of a name, a glob like `Clip-??.mp4` or a regex like `^clip_[0-9]+\.(mov|mp4)$`. Matching ignores case. Choose **Videos** to include any video format. **Select matches** highlights files so you can adjust the selection by hand. **Preview** shows the matches without selecting them.
+
+**Saved views** is in the Browse menu and **~/bin**. You can add **Views** to the bottom bar in Settings.
+
+- **Save list** in the player or **More → Save list** on a selection keeps the files in their current order. Name a new list or tap an existing list to append only new files. The gallery also offers **Save image list**.
+- **New folder view** checks the folder every time you open it or pull to refresh. Choose **This folder · ls** or **Subfolders too · find**. Leave the name pattern blank to include all names. These rules use folder permissions and the hidden-files setting. They never execute a shell command.
+- Tap a saved view to browse it and choose **Open all**. Edit it with the pencil or remove it with the trash button. Removing a view or an item from a saved list leaves your files in place.
+
+## Video controls
+
+Tap a video to play it with sound alongside music or a podcast from another app. Turn sideways for edge-to-edge playback. Tap the picture for Back, or turn upright to see the filename and System viewer again. Swipe up or down on the left half for brightness or on the right for video volume. Tap the speaker to open a vertical slider. Drag it all the way down to mute the video. Tap 100% to return to normal. Orange means extra gain, up to 200% on supported audio. Brightness spans the full screen setting from 0% to 100%. On Android, the rewind and forward buttons both skip 5 seconds. Double-tap the left side of the picture to go back 5 seconds, or the right side to go forward 5 seconds. Each additional quick tap on the same side skips another 5 seconds. Tap **System viewer** under the video to open the same file in your Android viewer or iOS Quick Look. To remember that choice for future videos, tap **Settings → Default video player**. Tap the setting again to switch back. Local videos and cloud previews use the same preference.
+
+Other files open through Android's app association or the iOS **Open In** menu, with Quick Look when iOS has no associated app. Use **Open in system app** in the file menu to choose an app, or **View in gallery** to browse nearby images.
+
+Touch and hold a file or folder for 400 ms to select it. A short pulse confirms the selection on devices with haptics enabled. The bottom bar offers **Open** or **Open all**, **Copy**, **Cut**, **Delete**, **Rename**, and **More**. After Copy or Cut, browse to the destination and use the paste bar. **More** includes file properties, bookmarks, and ZIP compression.
 
 ## Storage
 

@@ -1,6 +1,6 @@
 import {
   ArrowUpDown, Bookmark, Clock, Eye, FilePenLine, Folder, FolderPlus, Grid2X2, GripVertical,
-  Minus, Plus, RefreshCw, RotateCcw, Search, Settings,
+  ListFilter, Minus, Plus, RefreshCw, RotateCcw, Search, Settings,
 } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { DragList, DragTarget } from './drag-list';
@@ -13,6 +13,7 @@ export const actions = {
   Recent: { icon: Clock, label: 'history', name: 'History' },
   new: { icon: Plus, label: 'New' },
   search: { icon: Search, label: 'Search' },
+  views: { icon: ListFilter, label: 'Views', name: 'Saved views' },
   file: { icon: FilePenLine, label: 'File' },
   folder: { icon: FolderPlus, label: 'Folder' },
   sort: { icon: ArrowUpDown, label: 'Sort' },

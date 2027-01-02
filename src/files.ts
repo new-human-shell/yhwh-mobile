@@ -724,19 +724,32 @@ async function offerVlcSetup(): Promise<void> {
   }
 }
 
+async function androidContentUri(entry: Entry): Promise<string> {
+  requireReadableFile(entry);
+  if (isRootEntry(entry)) return new File(await uriForSharing(entry)).contentUri;
+  if (entry.uri.startsWith('file://') && !isSandboxLocation(entry)) {
+    return await storageAccess?.sharedContentUri?.(entry.uri) ?? new File(await uriForSharing(entry)).contentUri;
+  }
+  const source = file(entry);
+  if (!source.exists) throw new Error(`${entry.name} is no longer available.`);
+  return entry.uri.startsWith('content://') ? entry.uri : source.contentUri;
+}
+
+export async function shareFiles(entries: Entry[], mime: string) {
+  if (!storageAccess?.shareFiles) throw new Error('Update YHWH to share multiple files.');
+  const uris: string[] = [];
+  for (const entry of entries) {
+    requireReadableFile(entry);
+    uris.push(Platform.OS === 'android' ? await androidContentUri(entry) : entry.uri);
+  }
+  if (!await storageAccess.shareFiles(uris, mime)) {
+    throw new Error('Could not share these files together. Check file access or open one at a time.');
+  }
+}
+
 async function launchAndroidViewer(entry: Entry, mime: string, chooser: boolean): Promise<boolean> {
   if (Platform.OS !== 'android' || !storageAccess?.openFile) return false;
-  requireReadableFile(entry);
-  let uri: string;
-  if (isRootEntry(entry)) {
-    uri = new File(await uriForSharing(entry)).contentUri;
-  } else if (entry.uri.startsWith('file://') && !isSandboxLocation(entry)) {
-    uri = await storageAccess.sharedContentUri?.(entry.uri) ?? new File(await uriForSharing(entry)).contentUri;
-  } else {
-    const source = file(entry);
-    if (!source.exists) throw new Error(`${entry.name} is no longer available.`);
-    uri = entry.uri.startsWith('content://') ? entry.uri : source.contentUri;
-  }
+  const uri = await androidContentUri(entry);
   let launched = await storageAccess.openFile(uri, mime, chooser, entry.name);
   if (launched === 'offer-vlc') {
     await offerVlcSetup();

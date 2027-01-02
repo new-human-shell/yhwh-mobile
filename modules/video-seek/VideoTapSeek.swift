@@ -6,6 +6,7 @@ import UIKit.UIGestureRecognizerSubclass
 // consecutive one after it) before AVKit can toggle the controls or zoom.
 @MainActor
 final class VideoTapSeek: UIGestureRecognizer, UIGestureRecognizerDelegate {
+  private let skipSeconds = 5
   private weak var movie: AVPlayerViewController?
   private var initialPoint = CGPoint.zero
   private var lastPoint = CGPoint.zero
@@ -91,7 +92,7 @@ final class VideoTapSeek: UIGestureRecognizer, UIGestureRecognizerDelegate {
     lastTime = touch.timestamp
     lastPoint = p
     if repeated {
-      total += direction * 10
+      total += direction * skipSeconds
       state = .recognized
       seek(direction)
     } else {
@@ -111,7 +112,7 @@ final class VideoTapSeek: UIGestureRecognizer, UIGestureRecognizerDelegate {
           duration.isFinite, duration > 0 else { return }
     let current = lastDestination ?? player.currentTime().seconds
     guard current.isFinite else { return }
-    let dest = min(duration, max(0, current + Double(direction * 10)))
+    let dest = min(duration, max(0, current + Double(direction * skipSeconds)))
     lastDestination = dest
     seekNumber += 1
     let serial = seekNumber
